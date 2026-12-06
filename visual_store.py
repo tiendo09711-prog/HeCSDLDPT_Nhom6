@@ -1,0 +1,116 @@
+"""Immutable MySQL snapshots containing exactly four visual descriptors/image."""
+from pathlib import Path
+from time import perf_counter
+import ast,hashlib,json
+import numpy as np
+from visual_features import VISUAL_DIMENSIONS,MODEL_SPECS,extract_visual
+BASE=Path(__file__).resolve().parent
+
+def extractor_signature(folder=BASE):
+    """Pixel-to-descriptor code; retrieval/UI changes cannot invalidate reuse."""
+    selected={'features.py':['prepare'], 'visual_features.py':['unit_rows','encoder','views','encode_images']}
+    parts=[]
+    for file,names in selected.items():
+        tree=ast.parse((folder/file).read_text(encoding='utf-8-sig'))
+        for name in names:
+            node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name==name)
+            parts.append(ast.dump(node,include_attributes=False))
+    parts.append(json.dumps(MODEL_SPECS,sort_keys=True))
+    return hashlib.sha256('\n'.join(parts).encode()).hexdigest()
+
+def upgrade_schema():
+    from mysql_store import connect,read_settings,ADMIN_SETTINGS,sql_time,server_identity
+    file=BASE/'sql/003_visual_features.sql';raw=file.read_bytes();sha=hashlib.sha256(raw).hexdigest();mid='visual_features_20261202'
+    with connect(read_settings(ADMIN_SETTINGS)) as c:
+        identity=server_identity(c)
+        if identity['port']!=3307 or identity['database_name']!='hecsdl_flowers':raise ValueError('Sai CSDL đích.')
+        done=c.execute('SELECT source_sha256 FROM storage_migration WHERE migration_id=%s',(mid,)).fetchone()
+        if done:
+            if done['source_sha256']!=sha:raise ValueError('Migration đã có nội dung khác.')
+            return dict(reused=True,migration_id=mid)
+        sql='\n'.join(line for line in raw.decode().splitlines() if not line.lstrip().startswith('--'))
+        for statement in sql.split(';'):
+            if statement.strip():c.execute(statement)
+        c.execute('INSERT INTO storage_migration VALUES(%s,%s,%s,%s,%s)',
+            (mid,sha,'Ma_nguon/sql/003_visual_features.sql',json.dumps(dict(additional_features=VISUAL_DIMENSIONS,retains_history=True)),sql_time()))
+    return dict(applied=True,migration_id=mid,sha256=sha)
+
+def reusable_descriptors(config,records,versions):
+    """Reuse historical vectors only with checked extraction-equivalence evidence."""
+    from database import connect,decode_vector,safe_path
+    settings=config['visual'];sid=settings.get('descriptor_source_snapshot')
+    if not sid:return {}
+    proof=json.loads(safe_path(settings['descriptor_source_proof'],BASE/'data').read_text(encoding='utf-8'))
+    if proof['extractor_signature']!=extractor_signature() or proof['source_snapshot']!=sid:raise ValueError('Bằng chứng tái sử dụng khác bộ trích hiện tại.')
+    expected=dict(size=config['size'],input_sizes=settings['input_sizes'],center_fraction=settings['center_fraction'],models=settings['models'])
+    if proof['extraction_config']!=expected:raise ValueError('Thông số trích xuất đã thay đổi.')
+    if any(versions.get(k)!=v for k,v in proof['library_versions'].items()):raise ValueError('Thư viện trích xuất đã đổi.')
+    with connect() as c:
+        source=c.execute('SELECT * FROM dataset_snapshot WHERE snapshot_id=%s',(sid,)).fetchone()
+        if source is None or source['pipeline_id']!=proof['source_pipeline']:raise ValueError('Không tìm được phiên nguồn đã kiểm.')
+        found=c.execute('SELECT f.*,i.sha256 AS image_sha256 FROM feature_vector f JOIN snapshot_member sm USING(image_id) JOIN image_asset i USING(image_id) WHERE sm.snapshot_id=%s AND f.pipeline_id=%s',(sid,source['pipeline_id'])).fetchall()
+    known={r['image_id']:r for r in records};result={}
+    for row in found:
+        if row['kind'] not in VISUAL_DIMENSIONS or row['image_id'] not in known:continue
+        iid=row['image_id'];record=known[iid];p=proof['images'].get(iid)
+        if p is None or p['sha256']!=record['sha256'] or row['image_sha256']!=record['sha256']:raise ValueError('Ảnh nguồn của vectơ đã đổi.')
+        if p['vectors'].get(row['kind'])!=row['vector_sha256']:raise ValueError('Vectơ nguồn khác bằng chứng đã kiểm.')
+        result.setdefault(iid,{})[row['kind']]=decode_vector(row)
+    if any(set(v)!=set(VISUAL_DIMENSIONS) for v in result.values()):raise ValueError('Thiếu vectơ nguồn.')
+    return result
+
+def ingest_visual():
+    from database import CONFIG,ROOT,ARTIFACTS,MANIFEST,connect,code_hash,libraries,dumps,digest,rel,load_gallery
+    from mysql_store import sql_time,audit_storage
+    start=perf_counter();config=CONFIG
+    records=json.loads(MANIFEST.read_text(encoding='utf-8'));mh=digest(dumps(records).encode());ch=code_hash();cfg=dumps(config);versions=libraries()
+    build=digest(dumps([mh,cfg,ch,versions]).encode());pid='p_'+build[:16];sid='s_'+digest((mh+pid).encode())[:16]
+    blobs={}
+    for r in records:
+        source=(ROOT/r['path']).resolve()
+        if not source.is_relative_to((ROOT/'Bo_Du_Lieu').resolve()):raise ValueError('Ảnh nằm ngoài kho.')
+        data=source.read_bytes()
+        if digest(data)!=r['sha256'] or r['image_id']!='im_'+r['sha256'][:12]:raise ValueError('Ảnh nguồn không khớp kiểm kê.')
+        blobs[r['image_id']]=data
+    with connect() as c:
+        exists=c.execute('SELECT * FROM dataset_snapshot WHERE snapshot_id=%s',(sid,)).fetchone()
+        assets={r['image_id']:r for r in c.execute('SELECT i.image_id,i.sha256,i.relative_path,i.image_blob,l.folder_name FROM image_asset i JOIN flower_label l USING(label_id)').fetchall()}
+    for r in records:
+        old=assets.get(r['image_id'])
+        if old and (old['sha256']!=r['sha256'] or digest(old['image_blob'])!=r['sha256'] or old['relative_path']!=r['path'] or old['folder_name']!=r['label']):raise ValueError('Ảnh hoặc metadata MySQL khác kiểm kê; không ghi đè lịch sử.')
+    if exists:
+        g=load_gallery(sid)
+        if {r['image_id'] for r in g['rows']}!=set(blobs):raise ValueError('Thành viên phiên khác kiểm kê.')
+        return dict(reused=True,**dict(exists),vectors=4*len(records))
+    reused=reusable_descriptors(config,records,versions);batches=[];fresh=0
+    for r in records:
+        iid=r['image_id']
+        if iid in reused:vs=reused[iid]
+        else:vs=extract_visual(blobs[iid],config)['vectors'];fresh+=1
+        if set(vs)!=set(VISUAL_DIMENSIONS):raise ValueError('Bộ trích phải trả đúng bốn vectơ.')
+        for kind,value in vs.items():
+            if value.shape!=(VISUAL_DIMENSIONS[kind],) or not np.isfinite(value).all() or not np.isclose(np.linalg.norm(value),1,atol=1e-5):raise ValueError('Đặc trưng trích xuất không hợp lệ.')
+        batches.append((r,vs))
+    scaler=dict(method='unit_L2_cosine_two_encoders_two_views',required_features=list(VISUAL_DIMENSIONS))
+    with connect() as c:
+        c.execute('INSERT INTO pipeline_version VALUES(%s,%s,%s,%s,%s,%s,%s,%s)',(pid,build,cfg,digest(cfg.encode()),ch,dumps(versions),dumps(scaler),sql_time()))
+        for r,vs in batches:
+            if r['image_id'] not in assets:
+                label=c.execute('SELECT label_id FROM flower_label WHERE folder_name=%s',(r['label'],)).fetchone()
+                if label is None:
+                    c.execute('INSERT INTO flower_label(folder_name) VALUES(%s)',(r['label'],))
+                    label=c.execute('SELECT label_id FROM flower_label WHERE folder_name=%s',(r['label'],)).fetchone()
+                c.execute('INSERT INTO image_asset VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)',
+                    (r['image_id'],label['label_id'],r['path'],r['sha256'],r['width'],r['height'],r['format'],r['qa_status'],r['source_status'],r['duplicate_group_id'],blobs[r['image_id']]))
+            for kind,value in vs.items():
+                blob=np.asarray(value,dtype='<f4').tobytes()
+                c.execute('INSERT INTO feature_vector VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)',
+                    (r['image_id'],pid,kind,None,len(value),'<f4',blob,digest(blob),'valid',sql_time()))
+        c.execute('INSERT INTO dataset_snapshot VALUES(%s,%s,%s,%s,%s,%s,%s)',(sid,mh,pid,len(records),0,'ready_technical_not_semantic_acceptance',sql_time()))
+        c.executemany('INSERT INTO snapshot_member VALUES(%s,%s)',[(sid,r['image_id']) for r in records])
+        if audit_storage(c)['integrity']!='ok':raise ValueError('Kiểm toàn vẹn sau nhập kho không đạt.')
+    load_gallery(sid)
+    result=dict(snapshot_id=sid,pipeline_id=pid,build_key=build,images=len(records),vectors=4*len(records),reused_images=len(reused),freshly_extracted_images=fresh,historical_snapshots_preserved=True,elapsed_seconds=perf_counter()-start,code_sha256=ch,config_sha256=digest(cfg.encode()),library_versions=versions)
+    out=ARTIFACTS/'visual';out.mkdir(parents=True,exist_ok=True)
+    (out/'ingestion.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
+    return result

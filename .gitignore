@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.local/
+data/mysql_instance/
+backups/
+
+# Local runtime data and generated outputs stay on this machine.
+/data/
+/artifacts/
+
+# Keep model configuration and provenance in Git, but not downloaded weights.
+/models/**/*.safetensors

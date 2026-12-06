@@ -1,0 +1,87 @@
+{
+  "_id": "653f36b506a7bb4b1dac9237",
+  "id": "timm/vit_small_patch14_reg4_dinov2.lvd142m",
+  "private": false,
+  "pipeline_tag": "image-feature-extraction",
+  "library_name": "timm",
+  "tags": [
+    "timm",
+    "pytorch",
+    "safetensors",
+    "image-feature-extraction",
+    "transformers",
+    "arxiv:2309.16588",
+    "arxiv:2304.07193",
+    "arxiv:2010.11929",
+    "license:apache-2.0",
+    "region:us"
+  ],
+  "downloads": 489110,
+  "likes": 8,
+  "modelId": "timm/vit_small_patch14_reg4_dinov2.lvd142m",
+  "author": "timm",
+  "sha": "c04b5193082a8d5b0c4856c7937384a48136c5de",
+  "lastModified": "2025-01-21T21:13:07.000Z",
+  "gated": false,
+  "disabled": false,
+  "model-index": null,
+  "config": {},
+  "cardData": {
+    "license": "apache-2.0",
+    "library_name": "timm",
+    "tags": [
+      "image-feature-extraction",
+      "timm",
+      "transformers"
+    ]
+  },
+  "transformersInfo": {
+    "auto_model": "AutoModel"
+  },
+  "siblings": [
+    {
+      "rfilename": ".gitattributes",
+      "blobId": "a6344aac8c09253b3b630fb776ae94478aa0275b",
+      "size": 1519
+    },
+    {
+      "rfilename": "README.md",
+      "blobId": "21b026f66e227ed805e8dd86d15c636b9f0f09c2",
+      "size": 4348
+    },
+    {
+      "rfilename": "config.json",
+      "blobId": "68a9be01a4ffa85e419564b3d2efc582ad6e7564",
+      "size": 618
+    },
+    {
+      "rfilename": "model.safetensors",
+      "blobId": "9209274fec54538b59a5f440a77167a79ea0c446",
+      "size": 88245200,
+      "lfs": {
+        "sha256": "dca70548ecd7b03ffba6172c4db403014511b5ee6073f9fca72ba9e6e602a25d",
+        "size": 88245200,
+        "pointerSize": 133
+      }
+    },
+    {
+      "rfilename": "pytorch_model.bin",
+      "blobId": "99e8798a9c7b7e85e67b5b96c2dc7d58ba2ac563",
+      "size": 88293190,
+      "lfs": {
+        "sha256": "758fe4f737b4cac6cc0a326e856a6554a49fe92b94d50f07daaeddafda650867",
+        "size": 88293190,
+        "pointerSize": 133
+      }
+    }
+  ],
+  "spaces": [],
+  "createdAt": "2023-10-30T04:53:09.000Z",
+  "safetensors": {
+    "parameters": {
+      "F32": 22057344
+    },
+    "total": 22057344
+  },
+  "usedStorage": 176538390
+}

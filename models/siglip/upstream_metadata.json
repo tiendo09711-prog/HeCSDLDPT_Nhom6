@@ -1,0 +1,94 @@
+{
+  "_id": "67b8dd8d390e4af49640b3b1",
+  "id": "timm/vit_base_patch16_siglip_256.v2_webli",
+  "private": false,
+  "pipeline_tag": "image-feature-extraction",
+  "library_name": "timm",
+  "tags": [
+    "timm",
+    "pytorch",
+    "safetensors",
+    "transformers",
+    "image-feature-extraction",
+    "siglip",
+    "siglip2",
+    "dataset:webli",
+    "arxiv:2502.14786",
+    "arxiv:2303.15343",
+    "license:apache-2.0",
+    "region:us"
+  ],
+  "downloads": 31808,
+  "likes": 4,
+  "modelId": "timm/vit_base_patch16_siglip_256.v2_webli",
+  "author": "timm",
+  "sha": "ac4cc431026674dcac29e34a00d3bd2048390eb3",
+  "lastModified": "2025-02-21T20:10:09.000Z",
+  "gated": false,
+  "disabled": false,
+  "model-index": null,
+  "config": {},
+  "cardData": {
+    "tags": [
+      "timm",
+      "transformers",
+      "image-feature-extraction",
+      "siglip",
+      "siglip2"
+    ],
+    "library_name": "timm",
+    "license": "apache-2.0",
+    "datasets": [
+      "webli"
+    ]
+  },
+  "transformersInfo": {
+    "auto_model": "AutoModel"
+  },
+  "siblings": [
+    {
+      "rfilename": ".gitattributes",
+      "blobId": "a6344aac8c09253b3b630fb776ae94478aa0275b",
+      "size": 1519
+    },
+    {
+      "rfilename": "README.md",
+      "blobId": "3e0f08f2dc1969792f6af901d6b2fc9797d63821",
+      "size": 1584
+    },
+    {
+      "rfilename": "config.json",
+      "blobId": "f7eb876c0e24456d4fc8507f08f7f6438146c239",
+      "size": 574
+    },
+    {
+      "rfilename": "model.safetensors",
+      "blobId": "c28ed37c918d19eb27b4c7f484cdce6c66a884a6",
+      "size": 371736256,
+      "lfs": {
+        "sha256": "13ab9d238865f89b14005c5e92a099add04cbfab331a64245acab813509cb2b0",
+        "size": 371736256,
+        "pointerSize": 134
+      }
+    },
+    {
+      "rfilename": "pytorch_model.bin",
+      "blobId": "972ba67fead84a5207a0661d12d4428bf433e77c",
+      "size": 371781778,
+      "lfs": {
+        "sha256": "24fc9e8e0b5ded87ea74681f4395e9f04a65fda4be67b1390420dbf4a260ee94",
+        "size": 371781778,
+        "pointerSize": 134
+      }
+    }
+  ],
+  "spaces": [],
+  "createdAt": "2025-02-21T20:09:49.000Z",
+  "safetensors": {
+    "parameters": {
+      "F32": 92930304
+    },
+    "total": 92930304
+  },
+  "usedStorage": 743518034
+}

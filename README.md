@@ -8,6 +8,45 @@ Repository không chứa trọng số `models/**/*.safetensors`, dữ liệu loc
 
 Nguồn mô hình, revision và SHA-256 được giữ trong `config.json`; thẻ mô hình và cấu hình ở `models/dino/` và `models/siglip/`. Khi chuẩn bị máy khác, cần tải trọng số từ đúng nguồn công khai và revision này, đặt tại `models/dino/model.safetensors` và `models/siglip/model.safetensors`, rồi kiểm SHA-256. Dữ liệu ảnh, manifest và CSDL local cần được chuẩn bị riêng theo phạm vi bàn giao. Runtime chỉ đọc trọng số local, không tự tải mô hình.
 
+## Thành viên lấy mã và tự học
+
+Lần đầu, clone bằng PowerShell. Đặt thư mục mã tên `Ma_nguon` vì cấu hình hiện tại tham chiếu một số đường dẫn qua tên này:
+
+```powershell
+git clone https://github.com/tiendo09711-prog/HeCSDLDPT_Nhom6.git Ma_nguon
+Set-Location Ma_nguon
+```
+
+Những lần sau, mở đúng thư mục đã clone rồi chạy `git pull --ff-only origin main`. Nếu đã sửa mã trên máy mình, kiểm tra `git status` và commit hoặc stash phần cần giữ trước khi cập nhật. Với repository riêng tư, mỗi thành viên cần được cấp quyền đọc bằng tài khoản GitHub của mình.
+
+Chỉ đọc mã thì chưa cần cài Python, tải trọng số hay khởi động MySQL. Nên học theo thứ tự sau; các liên kết đều trỏ tới tệp có trong repository:
+
+| Bước | Đọc mã | Điều cần tự giải thích |
+|---|---|---|
+| 1 | README này, [config.json](config.json) | Đầu vào một ảnh, đầu ra đúng năm ảnh; nhãn không dùng để chọn kết quả; tham số nào là lựa chọn của nhóm |
+| 2 | [features.py](features.py): `prepare` | Giải mã ảnh, xử lý alpha, co giữ tỉ lệ vào 400 × 300, đệm trắng và đánh dấu vùng ảnh hợp lệ |
+| 3 | [visual_features.py](visual_features.py): `views`, `encoder`, `encode_images`, `unit_rows` | Hai khung ảnh, hai bộ mã hóa local cố định, bốn vectơ và chuẩn hóa L2; phân biệt kích thước chung với đầu vào 224/256 của từng mô hình |
+| 4 | [visual_retrieval.py](visual_retrieval.py): `visual_distances`, `expanded_distances`, `explain_pair`; [retrieval.py](retrieval.py): `rank5` | Bốn cặp khung, cosin lớn nhất mỗi nhóm, đổi khoảng cách, cộng hai trọng số; chọn trọn nhánh vùng/gốc, loại tự khớp và xử lý đồng hạng |
+| 5 | [visual_store.py](visual_store.py), [database.py](database.py), [mysql_store.py](mysql_store.py), [sql/](sql/) | Ảnh, vectơ, pipeline, snapshot, query_run và query_hit liên kết ra sao; vì sao kiểm hash, phiên thư viện và giao dịch |
+| 6 | [cli.py](cli.py), [app.py](app.py), [index.html](index.html) | Theo một lệnh tìm hoặc thao tác trên web tới bộ trích, bộ tính điểm, năm kết quả và phần giải thích |
+| 7 | [tests/test_single_method.py](tests/test_single_method.py), [tests/test_visual.py](tests/test_visual.py), [tests/test_query_regions.py](tests/test_query_regions.py), [visual_evaluate.py](visual_evaluate.py) | Đối chiếu công thức với ví dụ kiểm thử; phân biệt kiểm thuật toán, đánh giá nội bộ và chất lượng trên ảnh mới |
+
+Luồng để tự vẽ lại: **xây kho**: ảnh nguồn + manifest → tiền xử lý → bốn vectơ/ảnh → MySQL + snapshot; **tìm kiếm**: ảnh mới → cùng bộ trích → so với vectơ trong snapshot → loại tự khớp/nhóm trùng → xếp theo `(D, image_id)` → năm kết quả + phép tính giải thích. Khi có nhánh vùng truy vấn, mỗi ứng viên dùng trọn nhánh có tổng khoảng cách nhỏ hơn.
+
+Ví dụ tính tay minh họa, không phải kết quả đo trên bộ ảnh: sau khi chọn cặp khung, cosin DINO bằng 0,8 và SigLIP bằng 0,6 thì `d_dino=0,1`, `d_siglip=0,2`, `D=0,5×0,1+0,5×0,2=0,15`, `S=0,85`. Điểm này không phải xác suất cùng loài. Sau đó đọc `test_hand_calculation_accounts_for_every_coordinate` để xem cách kiểm đủ mọi chiều trên vectơ tổng hợp.
+
+Nếu muốn chạy các ví dụ kiểm thuật toán, chuẩn bị Python 3.13 và môi trường riêng, cài dependency công khai theo bản khóa:
+
+```powershell
+py -3.13 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
+.venv\Scripts\python.exe -B -m pytest tests/test_single_method.py tests/test_visual.py -k "not live" -q -p no:cacheprovider
+```
+
+Nhóm kiểm thử được chọn ở trên dùng ảnh/vectơ tổng hợp, không cần trọng số, dữ liệu kho hoặc MySQL. Chạy toàn bộ `tests/` còn có các bài kiểm cần CSDL, mô hình hoặc ứng dụng đang chạy. Việc cài toàn bộ dependency và dựng demo trên máy sạch chưa được nghiệm thu.
+
+Tự kiểm sau mỗi bước: đóng mã và giải thích đầu vào/đầu ra, tìm lại đúng hàm thực hiện, tính một ví dụ rồi đối chiếu bài kiểm thử. Các đường dẫn `../Docs/`, `Bo_Du_Lieu/`, báo cáo và bằng chứng thực nghiệm được nhắc ở các phần sau thuộc workspace gốc của nhóm; chúng chưa được đưa vào repository mã nguồn này. Các số liệu hiện trạng dưới đây mô tả lần chạy đã lưu trên máy gốc, không phải dữ liệu có sẵn sau clone.
+
 ## Chạy trên máy hiện tại
 
 Từ PowerShell ở gốc workspace:

@@ -1,0 +1,2 @@
+# Công cụ định dạng; không cần khi chỉ chạy demo.
+black==26.12.0

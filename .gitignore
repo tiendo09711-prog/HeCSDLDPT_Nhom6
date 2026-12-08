@@ -11,3 +11,5 @@ backups/
 
 # Keep model configuration and provenance in Git, but not downloaded weights.
 /models/**/*.safetensors
+/models/**/*.onnx
+/models/**/*.download

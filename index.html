@@ -1,393 +1,1426 @@
 <!doctype html>
 <html lang="vi">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <title>Tìm ảnh hoa theo nội dung</title>
-  <style>
-    :root{--ink:#20372e;--muted:#68766f;--green:#285e46;--green-dark:#1b4834;--soft:#eff5f0;--border:#dde6df;--surface:#fff;--radius:16px}
-    *{box-sizing:border-box}
-    [hidden]{display:none!important}
-    body{margin:0;background:#f5f7f4;color:var(--ink);font-family:"Segoe UI",system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.55}
-    button,input{font:inherit}
-    button,a,input,summary{-webkit-tap-highlight-color:transparent}
-    button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #8bb59b;outline-offset:4px}
-    button:disabled{cursor:not-allowed}
-    svg{width:20px;height:20px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-    main{max-width:1180px;margin:0 auto;padding:32px 28px 44px}
-    .brand{display:flex;align-items:center;gap:11px;margin-bottom:22px;font-size:12px;font-weight:650;letter-spacing:.07em;text-transform:uppercase;color:#58705f}
-    .brand-mark{display:grid;place-items:center;width:38px;height:38px;border:1px solid #d9e6dc;border-radius:12px;background:#eaf2eb;color:var(--green)}
-    .brand-mark svg{width:25px;height:25px}
-    h1{margin:0;font-size:32px;font-weight:700;line-height:1.25;letter-spacing:-.8px}
-    .lead{margin:10px 0 24px;color:var(--muted);font-size:15px}
-    .catalog-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);font-size:13px;color:var(--muted)}
-    .catalog-stats{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
-    .catalog-stat{white-space:nowrap}
-    .catalog-stat strong{font-size:15px;font-weight:650;color:var(--ink);margin-right:5px}
-    .connection{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-size:12px;font-weight:600;color:#467055}
-    .connection::before{content:"";width:7px;height:7px;border-radius:50%;background:#5b966a;box-shadow:0 0 0 3px #e5eee5}
-    .catalog-note{font-size:12px;color:#778178;margin:9px 0 20px}
-    .panel{border:1px solid var(--border);background:var(--surface);border-radius:var(--radius);box-shadow:0 3px 12px #20372e04}
-    .panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 24px;border-bottom:1px solid #edf0eb}
-    .panel-heading h2{margin:0;font-size:17px;font-weight:650;letter-spacing:-.2px}
-    .small-tag{display:inline-flex;align-items:center;gap:6px;background:var(--soft);border:1px solid #e0e9e0;color:#60725f;border-radius:6px;padding:3px 8px;font-size:11px;white-space:nowrap}
-    .small-tag svg{width:13px;height:13px}
-    .workspace-body{display:flex;flex-direction:column;gap:20px;padding:24px}
-    .upload-column{width:100%;max-width:720px;margin:0 auto}
-    .field-label{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;margin:0 0 10px}
-    .upload-zone{position:relative;display:flex;align-items:center;justify-content:center;min-height:218px;background:#fafcf9;border:1.5px dashed #c8d8c9;border-radius:12px;text-align:center;transition:background .15s,border-color .15s;overflow:hidden;cursor:pointer}
-    .upload-zone:hover,.upload-zone.drag-over{background:#f0f6ef;border-color:#6d9674}
-    .upload-zone:focus-within{outline:3px solid #a1bda7;outline-offset:3px}
-    .upload-zone.is-busy{opacity:.7;cursor:wait}
-    .file-input{position:absolute;inset:0;z-index:2;width:100%;height:100%;opacity:0;cursor:pointer}
-    .file-input:disabled{cursor:wait}
-    .upload-placeholder{display:flex;flex-direction:column;align-items:center;padding:25px 18px;pointer-events:none}
-    .upload-icon{display:grid;place-items:center;background:#edf3eb;color:#61846a;border-radius:14px;width:48px;height:48px;margin-bottom:12px}
-    .upload-icon svg{width:25px;height:25px}
-    .upload-title{font-size:14px;font-weight:650;color:#3e654a}
-    .upload-hint{font-size:13px;color:#879084;margin-top:3px}
-    .upload-formats{font-size:11px;color:#8c958a;margin-top:14px}
-    .query{display:block;width:100%;height:218px;object-fit:contain;padding:10px;pointer-events:none}
-    .file-info{display:flex;align-items:center;gap:9px;margin-top:10px;padding:8px 10px;background:#f7f9f5;border:1px solid #e9eee5;border-radius:8px;font-size:12px;color:var(--muted)}
-    .file-info>svg{width:16px;height:16px;color:#78917a}
-    .file-meta{flex:1;min-width:0}
-    #fileName{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:#566959}
-    #fileSize{font-size:11px;color:#899183}
-    .clear-file{display:grid;place-items:center;border:0;background:transparent;color:#83917f;padding:6px;border-radius:6px;cursor:pointer}
-    .clear-file:hover{background:#e9efe4;color:#415b43}
-    .clear-file svg{width:16px;height:16px}
-    .search-action{width:100%;max-width:320px;align-self:center}
-    .primary-button{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;padding:12px 16px;background:var(--green);color:#fff;border:1px solid transparent;border-radius:9px;font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 2px 3px #1a4a3420;transition:background .15s,box-shadow .15s}
-    .primary-button:hover:not(:disabled){background:var(--green-dark);box-shadow:0 3px 7px #1a4a3425}
-    .primary-button:disabled{background:#b6c7b8;color:#f6f9f6;box-shadow:none}
-    .primary-button.is-loading{background:var(--green)}
-    .primary-button svg{width:17px;height:17px}
-    .button-spinner{width:16px;height:16px;border:2px solid #ffffff45;border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite}
-    .action-note{text-align:center;font-size:11px;color:#8a9485;margin:9px 0 0}
-    .message{margin:0 24px 22px;padding:11px 13px;border:1px solid transparent;border-radius:9px;font-size:13px;line-height:1.6}
-    .message.info{color:#506653;background:#f1f5f0;border-color:#e0e9df}
-    .message.success{color:#3c6849;background:#eef6ef;border-color:#dcebdc}
-    .message.notice{color:#866b2e;background:#fbf7eb;border-color:#eee4c8}
-    .message.error{color:#9b4d40;background:#fdf2ef;border-color:#f1dcd6}
-    #output{margin-top:32px;scroll-margin-top:22px}
-    .section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:7px}
-    .section-heading h2{font-size:23px;letter-spacing:-.5px;margin:0;font-weight:650}
-    .result-badge{font-size:11px;color:#70836c;border:1px solid #dce6d8;padding:4px 9px;border-radius:6px;background:#f0f5ed;white-space:nowrap}
-    .status{font-size:13px;color:var(--muted)}
-    #runInfo{margin:0 0 18px;overflow-wrap:anywhere;line-height:1.7}
-    .results{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
-    .hit{min-width:0;background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 2px 4px #20372e03;transition:border-color .15s,box-shadow .15s}
-    .hit:hover{border-color:#b8ccba;box-shadow:0 4px 12px #20372e09}
-    .hit:first-child{border-color:#9dbb9f}
-    .hit-image{position:relative;padding:12px;background:#f8faf6;border-bottom:1px solid #ecf0e8}
-    .hit img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;border-radius:5px}
-    .rank{position:absolute;top:8px;left:8px;display:grid;place-items:center;width:24px;height:24px;background:#fffffff2;border:1px solid #e4eade;color:#6b7c63;border-radius:7px;font-size:12px;font-weight:650}
-    .hit:first-child .rank{background:var(--green);color:#fff;border-color:var(--green)}
-    .hit-body{padding:13px 14px 14px}
-    .hit h3{font-size:13px;line-height:1.5;font-weight:600;margin:0 0 13px;min-height:39px;overflow-wrap:anywhere}
-    .score-row{display:flex;justify-content:space-between;align-items:center;gap:5px}
-    .score-label{font-size:10px;color:#899181}
-    .score{font-size:18px;line-height:1.2;font-weight:650;letter-spacing:-.3px;color:#386443;font-variant-numeric:tabular-nums}
-    .score-bar{height:3px;border-radius:8px;background:#edf2e8;margin-top:10px;overflow:hidden}
-    .score-bar span{display:block;height:100%;border-radius:8px;background:#91b18a}
-    .explanation{margin-top:22px}
-    .explanation>summary{display:flex;align-items:center;gap:10px;list-style:none;cursor:pointer;padding:18px 22px;font-weight:600;font-size:14px}
-    summary::-webkit-details-marker{display:none}
-    .explanation>summary>svg:first-child{width:18px;height:18px;color:#728b6d}
-    .summary-hint{font-weight:400;color:#8a9484;font-size:12px;margin-left:auto}
-    .summary-chevron{width:16px;height:16px;color:#83917c;transition:transform .15s}
-    .explanation[open] .summary-chevron{transform:rotate(180deg)}
-    .explanation[open]>summary{border-bottom:1px solid #edf1e8}
-    .explanation-body{padding:20px 22px 22px}
-    .explanation-intro{font-size:13px;color:var(--muted);margin:0 0 16px}
-    .query-reference{font-size:11px;color:#8b9585;margin:0 0 18px;overflow-wrap:anywhere}
-    .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin:0 0 14px}
-    .two figure{margin:0;min-width:0;padding:12px;border:1px solid #e6ede2;border-radius:10px;background:#fbfcf9}
-    .two figcaption{font-size:12px;font-weight:600;color:#697c60;margin-bottom:10px}
-    .two img{display:block;width:100%;height:200px;object-fit:contain;border-radius:5px}
-    #qa{font-size:12px;color:#7f8b76;margin:10px 0 18px}
-    .table-wrap{overflow-x:auto;border:1px solid #e3ebdf;border-radius:9px}
-    table{border-collapse:collapse;width:100%;font-size:12px;min-width:610px;font-variant-numeric:tabular-nums}
-    th,td{padding:10px 13px;text-align:left;border-bottom:1px solid #edf1e8;white-space:nowrap}
-    th{font-size:11px;color:#6c7c62;font-weight:600;background:#f6f9f2}
-    tbody tr:last-child td{border-bottom:0}
-    .calculation{font-size:12px;color:#51684b;background:#f1f6ec;border:1px solid #e4ecdc;border-radius:8px;padding:12px;margin:14px 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-    .trace-link{display:inline-flex;align-items:center;gap:7px;color:#3d704b;font-size:12px;font-weight:600;text-decoration:none}
-    .trace-link:hover{text-decoration:underline}
-    .trace-link svg{width:15px;height:15px}
-    .raw-details{margin-top:19px;border-top:1px solid #edf1e8;padding-top:14px}
-    .raw-details summary{font-size:12px;color:#7a8c70;cursor:pointer;list-style:revert}
-    pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;background:#f5f8f0;color:#59684e;font-size:11px;line-height:1.7;border-radius:8px;padding:14px;margin:12px 0 0}
-    .page-footer{display:flex;justify-content:space-between;gap:10px;margin-top:25px;font-size:11px;color:#9aa291}
-    @keyframes spin{to{transform:rotate(360deg)}}
-    @media(max-width:900px){.results{grid-template-columns:repeat(3,minmax(0,1fr))}.workspace-body{gap:24px}.catalog-stats{gap:15px}.summary-hint{display:none}}
-    @media(max-width:640px){main{padding:22px 16px 30px}.brand{font-size:10px;letter-spacing:.045em;margin-bottom:18px;gap:9px}.brand-mark{width:32px;height:32px;border-radius:10px}h1{font-size:27px;letter-spacing:-.6px}.lead{font-size:14px;margin-bottom:20px}.catalog-bar{align-items:flex-start;flex-direction:column;gap:10px;padding:12px 0}.catalog-stats{gap:6px 18px;font-size:11px}.catalog-stat strong{font-size:13px;margin-right:3px}.catalog-note{font-size:11px}.panel-heading{padding:17px 18px}.panel-heading h2{font-size:15px}.workspace-body{gap:20px;padding:18px}.upload-zone{min-height:195px}.query{height:210px}.message{margin:0 18px 18px}.primary-button{padding:13px}.results{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.hit-body{padding:11px}.hit h3{font-size:12px;margin-bottom:12px}.hit-image{padding:10px}.score{font-size:17px}.score-label{font-size:9px}.section-heading h2{font-size:21px}.result-badge{font-size:10px}.two{grid-template-columns:1fr}.two img{height:190px}.explanation>summary{padding:16px}.explanation-body{padding:16px}.page-footer{flex-direction:column;gap:3px}.small-tag{font-size:10px}.upload-formats{font-size:10px}}
-    @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
-  </style>
-</head>
-<body>
-<main>
-  <header>
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 9c-1-2-4-2-4-5a4 4 0 0 1 8 0c0 3-3 3-4 5Z"/><path d="M9 12c-2 1-5 0-6-2a4 4 0 0 1 4-6M15 12c2 1 5 0 6-2a4 4 0 0 0-4-6M9 13c-2 0-4 1-4 3a4 4 0 0 0 7 2 4 4 0 0 0 7-2c0-2-2-3-4-3M12 18v4"/><circle cx="12" cy="11" r="3"/></svg></span>
-      <span>Hệ cơ sở dữ liệu đa phương tiện · Demo local</span>
-    </div>
-    <h1>Tìm ảnh bông hoa theo nội dung</h1>
-    <p class="lead">Bắt đầu từ một ảnh hoa, tìm 5 ảnh gần nhất theo đặc trưng nội dung.</p>
-    <div id="status" class="catalog-bar" role="status" aria-live="polite">Đang kết nối kho ảnh…</div>
-    <p class="catalog-note">Kho chạy thử; điều kiện nội dung của toàn bộ ảnh chưa được nghiệm thu đầy đủ.</p>
-  </header>
-
-  <section class="panel" aria-labelledby="workspaceTitle">
-    <div class="panel-heading">
-      <h2 id="workspaceTitle">Tìm ảnh tương đồng</h2>
-      <span class="small-tag"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="12" rx="2"/><path d="M9 21h6M12 17v4"/></svg>Xử lý local</span>
-    </div>
-    <div class="workspace-body">
-      <div class="upload-column">
-        <label class="field-label" for="file">Ảnh cần tìm</label>
-        <label class="upload-zone" id="dropzone" for="file">
-          <input id="file" class="file-input" type="file" accept="image/png,image/jpeg,.jfif,image/webp,image/bmp" aria-label="Chọn ảnh truy vấn từ máy" aria-describedby="fileFormats">
-          <span class="upload-placeholder" id="uploadEmpty">
-            <span class="upload-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21M3 16l4-4 4 4"/></svg></span>
-            <span class="upload-title">Chọn ảnh hoa từ máy</span>
-            <span class="upload-hint">hoặc kéo thả ảnh vào đây</span>
-            <span class="upload-formats" id="fileFormats">PNG, JPG/JFIF, WEBP, BMP · Tối đa 20 MiB · 25 triệu pixel</span>
-          </span>
-          <img id="preview" class="query" hidden alt="Ảnh truy vấn đã chọn">
-        </label>
-        <div id="fileInfo" class="file-info" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
-          <span class="file-meta"><span id="fileName"></span><span id="fileSize"></span></span>
-          <button class="clear-file" id="clearFile" type="button" aria-label="Bỏ ảnh đã chọn" title="Bỏ ảnh đã chọn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
-        </div>
-      </div>
-      <div class="search-action">
-          <button id="search" class="primary-button" type="button" disabled>
-            <svg id="searchIcon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
-            <span id="searchSpinner" class="button-spinner" hidden aria-hidden="true"></span>
-            <span id="searchText">Tìm 5 ảnh tương đồng</span>
-          </button>
-          <p class="action-note">Xếp theo độ tương đồng giảm dần</p>
-      </div>
-    </div>
-    <div id="message" class="message" role="status" aria-live="polite" hidden></div>
-  </section>
-
-  <section id="output" hidden aria-labelledby="resultsTitle">
-    <div class="section-heading"><h2 id="resultsTitle">5 ảnh gần nhất</h2><span class="result-badge">Theo độ tương đồng nội dung</span></div>
-    <p id="runInfo" class="status"></p>
-    <div id="hits" class="results"></div>
-    <details class="panel explanation">
-      <summary><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg>Giải thích kết quả<span class="summary-hint">Đặc trưng và cách tính điểm</span><svg class="summary-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
-      <div class="explanation-body">
-        <p class="explanation-intro">Điểm tương đồng S = 1 − D, không phải xác suất cùng loài. Nhãn chỉ để đối chiếu, không tham gia tính điểm.</p>
-        <p class="query-reference" id="queryReference"></p>
-        <div class="two">
-          <figure><figcaption>Ảnh chuẩn hóa</figcaption><img id="normalized" alt="Ảnh truy vấn sau chuẩn hóa"></figure>
-        </div>
-        <p id="qa"></p>
-        <div class="table-wrap"><table><thead><tr><th scope="col">Hạng</th><th scope="col">d tự giám sát</th><th scope="col">d học từ ảnh và văn bản</th><th scope="col">D</th><th scope="col">S</th></tr></thead><tbody id="numbers"></tbody></table></div>
-        <div id="calculation" class="calculation"></div><details class="raw-details"><summary>Các bước tính cho kết quả đầu tiên</summary><div id="manual"></div></details>
-        <a id="traceLink" class="trace-link" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></svg>Đọc trace đầy đủ của lượt này</a>
-        <details class="raw-details"><summary>Vectơ đặc trưng và thời gian xử lý</summary><pre id="vectors"></pre></details>
-      </div>
-    </details>
-  </section>
-  <footer class="page-footer"><span>Đề tài: Xây dựng hệ CSDL lưu trữ và tìm kiếm ảnh bông hoa</span><span>Ảnh truy vấn không tự được thêm vào kho.</span></footer>
-</main>
-<script>
-  const by = id => document.getElementById(id);
-  const num = x => x == null ? 'Không áp dụng' : x.toFixed(6);
-  const count = x => Number(x).toLocaleString('vi-VN');
-  let encoded = '', busy = false, selection = 0;
-
-  function message(text = '', kind = 'info') {
-    by('message').textContent = text;
-    by('message').className = 'message ' + kind;
-    by('message').hidden = !text;
-  }
-
-  function clearResults() {
-    by('output').hidden = true;
-    by('hits').replaceChildren();
-    by('numbers').replaceChildren();
-  }
-
-  function resetSelection(clearInput = true) {
-    encoded = '';
-    by('search').disabled = true;
-    by('preview').hidden = true;
-    by('preview').removeAttribute('src');
-    by('uploadEmpty').hidden = false;
-    by('fileInfo').hidden = true;
-    if (clearInput) by('file').value = '';
-    clearResults();
-    message();
-  }
-
-  async function chooseFile(file) {
-    if (busy) return;
-    const token = ++selection;
-    resetSelection(false);
-    if (!file) return;
-    if (!/\.(png|jpe?g|jfif|webp|bmp)$/i.test(file.name)) {
-      message('Hãy chọn ảnh PNG, JPG/JFIF, WEBP hoặc BMP.', 'error');
-      return;
-    }
-    if (file.size > 20971520) {
-      message('Ảnh vượt giới hạn 20 MiB. Hãy chọn một tệp nhỏ hơn.', 'error');
-      return;
-    }
-    try {
-      const data = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(new Error('Không đọc được tệp ảnh. Hãy chọn lại ảnh.'));
-        reader.readAsDataURL(file);
-      });
-      const image = new Image();
-      image.src = data;
-      await image.decode();
-      if (image.naturalWidth * image.naturalHeight > 25000000) {
-        throw new Error(`Ảnh ${image.naturalWidth.toLocaleString('vi-VN')} × ${image.naturalHeight.toLocaleString('vi-VN')} vượt giới hạn 25 triệu pixel. Hãy dùng bản ảnh có độ phân giải thấp hơn.`);
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Tìm ảnh hoa theo nội dung</title>
+    <style>
+      :root {
+        --ink: #20372e;
+        --muted: #68766f;
+        --green: #285e46;
+        --green-dark: #1b4834;
+        --soft: #eff5f0;
+        --border: #dde6df;
+        --surface: #fff;
+        --radius: 16px;
       }
-      if (token !== selection) return;
-      encoded = data.split(',')[1];
-      by('preview').src = data;
-      by('preview').hidden = false;
-      by('uploadEmpty').hidden = true;
-      by('fileName').textContent = file.name;
-      by('fileSize').textContent = file.size >= 1048576 ? (file.size / 1048576).toLocaleString('vi-VN', {maximumFractionDigits:2}) + ' MiB' : Math.max(1, Math.round(file.size / 1024)) + ' KiB';
-      by('fileInfo').hidden = false;
-      by('search').disabled = false;
-    } catch (error) {
-      if (token === selection) message(error.message.startsWith('Không đọc') || error.message.includes('25 triệu pixel') ? error.message : 'Tệp này không mở được thành ảnh. Hãy chọn một ảnh hợp lệ.', 'error');
-    }
-  }
-
-  fetch('/api/status').then(async response => {
-    const status = await response.json();
-    if (!response.ok || status.error) throw new Error(status.error || 'Chưa kết nối được kho ảnh.');
-    const stats = document.createElement('div');
-    stats.className = 'catalog-stats';
-    for (const [value, label] of [[status.images,'ảnh trong kho'], [status.labels,'nhãn thư mục'], [status.images * 4,'vectơ đặc trưng']]) {
-      const item = document.createElement('span');
-      item.className = 'catalog-stat';
-      const number = document.createElement('strong');
-      number.textContent = count(value);
-      item.append(number, document.createTextNode(label));
-      stats.append(item);
-    }
-    const connection = document.createElement('span');
-    connection.className = 'connection';
-    connection.textContent = 'MySQL ' + status.mysql_version;
-    by('status').replaceChildren(stats, connection);
-  }).catch(error => { by('status').textContent = error.message || 'Chưa kết nối được dịch vụ local.'; });
-
-  by('file').addEventListener('change', () => chooseFile(by('file').files[0]));
-  by('clearFile').addEventListener('click', () => { if (!busy) { ++selection; resetSelection(); by('file').focus(); } });
-  for (const event of ['dragenter','dragover']) by('dropzone').addEventListener(event, e => { e.preventDefault(); if (!busy) by('dropzone').classList.add('drag-over'); });
-  by('dropzone').addEventListener('dragleave', e => { if (!by('dropzone').contains(e.relatedTarget)) by('dropzone').classList.remove('drag-over'); });
-  by('dropzone').addEventListener('drop', e => { e.preventDefault(); by('dropzone').classList.remove('drag-over'); if (!busy) { by('file').value = ''; chooseFile(e.dataTransfer.files[0]); } });
-
-  function setBusy(value) {
-    busy = value;
-    by('search').disabled = value || !encoded;
-    by('search').classList.toggle('is-loading', value);
-    by('search').setAttribute('aria-busy', String(value));
-    by('searchText').textContent = value ? 'Đang tìm ảnh…' : 'Tìm 5 ảnh tương đồng';
-    by('searchSpinner').hidden = !value;
-    by('searchIcon').hidden = value;
-    for (const id of ['file','clearFile']) by(id).disabled = value;
-    by('dropzone').classList.toggle('is-busy', value);
-  }
-
-  by('search').addEventListener('click', async () => {
-    if (!encoded || busy) return;
-    setBusy(true);
-    clearResults();
-    message('Đang trích đặc trưng và so sánh với kho ảnh…');
-    try {
-      const response = await fetch('/api/search', {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({image_base64:encoded})
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Chưa thực hiện được truy vấn. Hãy thử lại.');
-      by('runInfo').textContent = `${count(result.candidate_count)} ảnh được so sánh · Xếp theo độ tương đồng giảm dần${result.query_is_gallery_byte_match ? ' · Đã loại ảnh tự khớp/nhóm gần trùng' : ''}`;
-      for (const hit of result.results) {
-        const card = document.createElement('article');
-        card.className = 'hit';
-        const frame = document.createElement('div');
-        frame.className = 'hit-image';
-        const image = document.createElement('img');
-        image.src = '/image/' + hit.image_id;
-        image.alt = hit.label;
-        const rank = document.createElement('span');
-        rank.className = 'rank';
-        rank.textContent = hit.rank;
-        rank.setAttribute('aria-label', 'Hạng ' + hit.rank);
-        frame.append(image, rank);
-        const body = document.createElement('div');
-        body.className = 'hit-body';
-        const title = document.createElement('h3');
-        title.textContent = hit.label;
-        const scoreRow = document.createElement('div');
-        scoreRow.className = 'score-row';
-        const label = document.createElement('span');
-        label.className = 'score-label';
-        label.textContent = 'Điểm tương đồng S';
-        const score = document.createElement('span');
-        score.className = 'score';
-        score.textContent = hit.similarity.toFixed(4);
-        scoreRow.append(label, score);
-        const bar = document.createElement('div');
-        bar.className = 'score-bar';
-        bar.setAttribute('aria-hidden', 'true');
-        const fill = document.createElement('span');
-        fill.style.width = (Math.min(1, Math.max(0, hit.similarity)) * 100) + '%';
-        bar.append(fill);
-        body.append(title, scoreRow, bar);
-        card.append(frame, body);
-        by('hits').append(card);
-        const tr = document.createElement('tr');
-        const parts = [hit.d_dino, hit.d_siglip];
-        for (const value of [hit.rank, ...parts.map(num), num(hit.distance_total), num(hit.similarity)]) {
-          const td = document.createElement('td');
-          td.textContent = value;
-          tr.append(td);
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        margin: 0;
+        background: #f5f7f4;
+        color: var(--ink);
+        font-family:
+          "Segoe UI",
+          system-ui,
+          -apple-system,
+          sans-serif;
+        font-size: 15px;
+        line-height: 1.55;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+      }
+      button,
+      a,
+      input,
+      summary {
+        -webkit-tap-highlight-color: transparent;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      summary:focus-visible {
+        outline: 3px solid #8bb59b;
+        outline-offset: 4px;
+      }
+      button:disabled {
+        cursor: not-allowed;
+      }
+      svg {
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 32px 28px 44px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        margin-bottom: 22px;
+        font-size: 12px;
+        font-weight: 650;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        color: #58705f;
+      }
+      .brand-mark {
+        display: grid;
+        place-items: center;
+        width: 38px;
+        height: 38px;
+        border: 1px solid #d9e6dc;
+        border-radius: 12px;
+        background: #eaf2eb;
+        color: var(--green);
+      }
+      .brand-mark svg {
+        width: 25px;
+        height: 25px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 32px;
+        font-weight: 700;
+        line-height: 1.25;
+        letter-spacing: -0.8px;
+      }
+      .lead {
+        margin: 10px 0 24px;
+        color: var(--muted);
+        font-size: 15px;
+      }
+      .catalog-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 14px 0;
+        border-top: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .catalog-stats {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        flex-wrap: wrap;
+      }
+      .catalog-stat {
+        white-space: nowrap;
+      }
+      .catalog-stat strong {
+        font-size: 15px;
+        font-weight: 650;
+        color: var(--ink);
+        margin-right: 5px;
+      }
+      .connection {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        white-space: nowrap;
+        font-size: 12px;
+        font-weight: 600;
+        color: #467055;
+      }
+      .connection::before {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #5b966a;
+        box-shadow: 0 0 0 3px #e5eee5;
+      }
+      .catalog-note {
+        font-size: 12px;
+        color: #778178;
+        margin: 9px 0 20px;
+      }
+      .panel {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        border-radius: var(--radius);
+        box-shadow: 0 3px 12px #20372e04;
+      }
+      .panel-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 20px 24px;
+        border-bottom: 1px solid #edf0eb;
+      }
+      .panel-heading h2 {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 650;
+        letter-spacing: -0.2px;
+      }
+      .small-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: var(--soft);
+        border: 1px solid #e0e9e0;
+        color: #60725f;
+        border-radius: 6px;
+        padding: 3px 8px;
+        font-size: 11px;
+        white-space: nowrap;
+      }
+      .small-tag svg {
+        width: 13px;
+        height: 13px;
+      }
+      .workspace-body {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        padding: 24px;
+      }
+      .upload-column {
+        width: 100%;
+        max-width: 720px;
+        margin: 0 auto;
+      }
+      .field-label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 600;
+        font-size: 14px;
+        margin: 0 0 10px;
+      }
+      .upload-zone {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 218px;
+        background: #fafcf9;
+        border: 1.5px dashed #c8d8c9;
+        border-radius: 12px;
+        text-align: center;
+        transition:
+          background 0.15s,
+          border-color 0.15s;
+        overflow: hidden;
+        cursor: pointer;
+      }
+      .upload-zone:hover,
+      .upload-zone.drag-over {
+        background: #f0f6ef;
+        border-color: #6d9674;
+      }
+      .upload-zone:focus-within {
+        outline: 3px solid #a1bda7;
+        outline-offset: 3px;
+      }
+      .upload-zone.is-busy {
+        opacity: 0.7;
+        cursor: wait;
+      }
+      .file-input {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+        cursor: pointer;
+      }
+      .file-input:disabled {
+        cursor: wait;
+      }
+      .upload-placeholder {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 25px 18px;
+        pointer-events: none;
+      }
+      .upload-icon {
+        display: grid;
+        place-items: center;
+        background: #edf3eb;
+        color: #61846a;
+        border-radius: 14px;
+        width: 48px;
+        height: 48px;
+        margin-bottom: 12px;
+      }
+      .upload-icon svg {
+        width: 25px;
+        height: 25px;
+      }
+      .upload-title {
+        font-size: 14px;
+        font-weight: 650;
+        color: #3e654a;
+      }
+      .upload-hint {
+        font-size: 13px;
+        color: #879084;
+        margin-top: 3px;
+      }
+      .upload-formats {
+        font-size: 11px;
+        color: #8c958a;
+        margin-top: 14px;
+      }
+      .query {
+        display: block;
+        width: 100%;
+        height: 218px;
+        object-fit: contain;
+        padding: 10px;
+        pointer-events: none;
+      }
+      .file-info {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin-top: 10px;
+        padding: 8px 10px;
+        background: #f7f9f5;
+        border: 1px solid #e9eee5;
+        border-radius: 8px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .file-info > svg {
+        width: 16px;
+        height: 16px;
+        color: #78917a;
+      }
+      .file-meta {
+        flex: 1;
+        min-width: 0;
+      }
+      #fileName {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 600;
+        color: #566959;
+      }
+      #fileSize {
+        font-size: 11px;
+        color: #899183;
+      }
+      .clear-file {
+        display: grid;
+        place-items: center;
+        border: 0;
+        background: transparent;
+        color: #83917f;
+        padding: 6px;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      .clear-file:hover {
+        background: #e9efe4;
+        color: #415b43;
+      }
+      .clear-file svg {
+        width: 16px;
+        height: 16px;
+      }
+      .search-action {
+        width: 100%;
+        max-width: 320px;
+        align-self: center;
+      }
+      .search-action select {
+        width: 100%;
+        padding: 10px 12px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--surface);
+        color: var(--ink);
+      }
+      .primary-button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        width: 100%;
+        padding: 12px 16px;
+        background: var(--green);
+        color: #fff;
+        border: 1px solid transparent;
+        border-radius: 9px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        box-shadow: 0 2px 3px #1a4a3420;
+        transition:
+          background 0.15s,
+          box-shadow 0.15s;
+      }
+      .primary-button:hover:not(:disabled) {
+        background: var(--green-dark);
+        box-shadow: 0 3px 7px #1a4a3425;
+      }
+      .primary-button:disabled {
+        background: #b6c7b8;
+        color: #f6f9f6;
+        box-shadow: none;
+      }
+      .primary-button.is-loading {
+        background: var(--green);
+      }
+      .primary-button svg {
+        width: 17px;
+        height: 17px;
+      }
+      .button-spinner {
+        width: 16px;
+        height: 16px;
+        border: 2px solid #ffffff45;
+        border-top-color: #fff;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+      .action-note {
+        text-align: center;
+        font-size: 11px;
+        color: #8a9485;
+        margin: 9px 0 0;
+      }
+      .message {
+        margin: 0 24px 22px;
+        padding: 11px 13px;
+        border: 1px solid transparent;
+        border-radius: 9px;
+        font-size: 13px;
+        line-height: 1.6;
+      }
+      .message.info {
+        color: #506653;
+        background: #f1f5f0;
+        border-color: #e0e9df;
+      }
+      .message.success {
+        color: #3c6849;
+        background: #eef6ef;
+        border-color: #dcebdc;
+      }
+      .message.notice {
+        color: #866b2e;
+        background: #fbf7eb;
+        border-color: #eee4c8;
+      }
+      .message.error {
+        color: #9b4d40;
+        background: #fdf2ef;
+        border-color: #f1dcd6;
+      }
+      #output {
+        margin-top: 32px;
+        scroll-margin-top: 22px;
+      }
+      .section-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 7px;
+      }
+      .section-heading h2 {
+        font-size: 23px;
+        letter-spacing: -0.5px;
+        margin: 0;
+        font-weight: 650;
+      }
+      .result-badge {
+        font-size: 11px;
+        color: #70836c;
+        border: 1px solid #dce6d8;
+        padding: 4px 9px;
+        border-radius: 6px;
+        background: #f0f5ed;
+        white-space: nowrap;
+      }
+      .status {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      #runInfo {
+        margin: 0 0 18px;
+        overflow-wrap: anywhere;
+        line-height: 1.7;
+      }
+      .results {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .hit {
+        min-width: 0;
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 2px 4px #20372e03;
+        transition:
+          border-color 0.15s,
+          box-shadow 0.15s;
+      }
+      .hit:hover {
+        border-color: #b8ccba;
+        box-shadow: 0 4px 12px #20372e09;
+      }
+      .hit:first-child {
+        border-color: #9dbb9f;
+      }
+      .hit-image {
+        position: relative;
+        padding: 12px;
+        background: #f8faf6;
+        border-bottom: 1px solid #ecf0e8;
+      }
+      .hit img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 4/3;
+        object-fit: contain;
+        border-radius: 5px;
+      }
+      .rank {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        background: #fffffff2;
+        border: 1px solid #e4eade;
+        color: #6b7c63;
+        border-radius: 7px;
+        font-size: 12px;
+        font-weight: 650;
+      }
+      .hit:first-child .rank {
+        background: var(--green);
+        color: #fff;
+        border-color: var(--green);
+      }
+      .hit-body {
+        padding: 13px 14px 14px;
+      }
+      .hit h3 {
+        font-size: 13px;
+        line-height: 1.5;
+        font-weight: 600;
+        margin: 0 0 13px;
+        min-height: 39px;
+        overflow-wrap: anywhere;
+      }
+      .score-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 5px;
+      }
+      .score-label {
+        font-size: 10px;
+        color: #899181;
+      }
+      .score {
+        font-size: 18px;
+        line-height: 1.2;
+        font-weight: 650;
+        letter-spacing: -0.3px;
+        color: #386443;
+        font-variant-numeric: tabular-nums;
+      }
+      .score-bar {
+        height: 3px;
+        border-radius: 8px;
+        background: #edf2e8;
+        margin-top: 10px;
+        overflow: hidden;
+      }
+      .score-bar span {
+        display: block;
+        height: 100%;
+        border-radius: 8px;
+        background: #91b18a;
+      }
+      .explanation {
+        margin-top: 22px;
+      }
+      .explanation > summary {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        list-style: none;
+        cursor: pointer;
+        padding: 18px 22px;
+        font-weight: 600;
+        font-size: 14px;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      .explanation > summary > svg:first-child {
+        width: 18px;
+        height: 18px;
+        color: #728b6d;
+      }
+      .summary-hint {
+        font-weight: 400;
+        color: #8a9484;
+        font-size: 12px;
+        margin-left: auto;
+      }
+      .summary-chevron {
+        width: 16px;
+        height: 16px;
+        color: #83917c;
+        transition: transform 0.15s;
+      }
+      .explanation[open] .summary-chevron {
+        transform: rotate(180deg);
+      }
+      .explanation[open] > summary {
+        border-bottom: 1px solid #edf1e8;
+      }
+      .explanation-body {
+        padding: 20px 22px 22px;
+      }
+      .explanation-intro {
+        font-size: 13px;
+        color: var(--muted);
+        margin: 0 0 16px;
+      }
+      .query-reference {
+        font-size: 11px;
+        color: #8b9585;
+        margin: 0 0 18px;
+        overflow-wrap: anywhere;
+      }
+      .two {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 18px;
+        margin: 0 0 14px;
+      }
+      .two figure {
+        margin: 0;
+        min-width: 0;
+        padding: 12px;
+        border: 1px solid #e6ede2;
+        border-radius: 10px;
+        background: #fbfcf9;
+      }
+      .two figcaption {
+        font-size: 12px;
+        font-weight: 600;
+        color: #697c60;
+        margin-bottom: 10px;
+      }
+      .two img {
+        display: block;
+        width: 100%;
+        height: 200px;
+        object-fit: contain;
+        border-radius: 5px;
+      }
+      #qa {
+        font-size: 12px;
+        color: #7f8b76;
+        margin: 10px 0 18px;
+      }
+      .table-wrap {
+        overflow-x: auto;
+        border: 1px solid #e3ebdf;
+        border-radius: 9px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 12px;
+        min-width: 610px;
+        font-variant-numeric: tabular-nums;
+      }
+      th,
+      td {
+        padding: 10px 13px;
+        text-align: left;
+        border-bottom: 1px solid #edf1e8;
+        white-space: nowrap;
+      }
+      th {
+        font-size: 11px;
+        color: #6c7c62;
+        font-weight: 600;
+        background: #f6f9f2;
+      }
+      tbody tr:last-child td {
+        border-bottom: 0;
+      }
+      .calculation {
+        font-size: 12px;
+        color: #51684b;
+        background: #f1f6ec;
+        border: 1px solid #e4ecdc;
+        border-radius: 8px;
+        padding: 12px;
+        margin: 14px 0;
+        overflow-wrap: anywhere;
+        font-variant-numeric: tabular-nums;
+      }
+      .trace-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        color: #3d704b;
+        font-size: 12px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .trace-link:hover {
+        text-decoration: underline;
+      }
+      .trace-link svg {
+        width: 15px;
+        height: 15px;
+      }
+      .raw-details {
+        margin-top: 19px;
+        border-top: 1px solid #edf1e8;
+        padding-top: 14px;
+      }
+      .raw-details summary {
+        font-size: 12px;
+        color: #7a8c70;
+        cursor: pointer;
+        list-style: revert;
+      }
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        max-height: 360px;
+        overflow: auto;
+        background: #f5f8f0;
+        color: #59684e;
+        font-size: 11px;
+        line-height: 1.7;
+        border-radius: 8px;
+        padding: 14px;
+        margin: 12px 0 0;
+      }
+      .page-footer {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 25px;
+        font-size: 11px;
+        color: #9aa291;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
         }
-        by('numbers').append(tr);
       }
-      by('normalized').src = `/query/${result.query_id}/query.png`;
-      by('qa').textContent = result.query_region?.accepted ? 'So sánh cả ảnh gốc và vùng chủ thể ước lượng trên nền trắng.' : 'So sánh ảnh gốc và khung nhìn giữa ảnh.';
-      by('queryReference').textContent = 'Đặc trưng thị giác kết hợp · Mã truy vấn: ' + result.query_id;
-      const first = result.results[0];
-      by('calculation').textContent = `Kết quả 1: D = ${first.weighted_terms.map(num).join(' + ')} = ${num(first.distance_total)}; S = 1 − D = ${num(first.similarity)}.`;
-      by('manual').replaceChildren();
-      const precise = x => Number(x).toFixed(10);
-      for (const [key, model] of Object.entries(result.manual_calculation.models)) {
-        const title = document.createElement('p');
-        title.textContent = (key === 'dino' ? 'Đặc trưng thị giác tự giám sát' : 'Đặc trưng thị giác học từ ảnh và văn bản') + ` (${model.dimension} chiều; ${model.query_view} → ${model.gallery_view})`;
-        const terms = document.createElement('pre');
-        terms.textContent = model.first_terms.map(t => `${t.index}: ${precise(t.query)} × ${precise(t.gallery)} = ${precise(t.product)}`).join('\n') + `\nTổng các tích còn lại = ${precise(model.remaining_sum)}\nTổng đủ ${model.dimension} chiều = ${precise(model.dot_product)}\nKhoảng cách = (1 − cos) / 2 = ${precise((1 - Math.min(1,Math.max(-1,model.dot_product)))/2)}`;
-        const blocks = document.createElement('pre');
-        blocks.textContent = 'Tổng tích theo nhóm tọa độ:\n' + model.blocks.map(b => `${b.start}–${b.end}: ${precise(b.sum)}`).join('\n');
-        by('manual').append(title, terms, blocks);
+      @media (max-width: 900px) {
+        .results {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .workspace-body {
+          gap: 24px;
+        }
+        .catalog-stats {
+          gap: 15px;
+        }
+        .summary-hint {
+          display: none;
+        }
       }
-      by('vectors').textContent = JSON.stringify({manual_calculation:result.manual_calculation, vectors:result.vectors, query_region:result.query_region, query_region_vectors:result.query_region_vectors, scaler:result.scaler, component_names:result.component_names, weights:result.weights, source_pages:result.source_pages, timings_ms:result.timings_ms}, null, 2);
-      by('traceLink').href = `/query/${result.query_id}/trace.json`;
-      by('output').hidden = false;
-      message(result.fallback_reason || 'Đã tìm được 5 ảnh. Bạn có thể mở phần giải thích để xem cách tính điểm.', result.fallback_reason ? 'notice' : 'success');
-      by('output').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'start'});
-    } catch (error) {
-      message(error.message || 'Không kết nối được dịch vụ tìm kiếm. Hãy thử lại.', 'error');
-    } finally {
-      setBusy(false);
-    }
-  });
-</script>
-</body>
+      @media (max-width: 640px) {
+        main {
+          padding: 22px 16px 30px;
+        }
+        .brand {
+          font-size: 10px;
+          letter-spacing: 0.045em;
+          margin-bottom: 18px;
+          gap: 9px;
+        }
+        .brand-mark {
+          width: 32px;
+          height: 32px;
+          border-radius: 10px;
+        }
+        h1 {
+          font-size: 27px;
+          letter-spacing: -0.6px;
+        }
+        .lead {
+          font-size: 14px;
+          margin-bottom: 20px;
+        }
+        .catalog-bar {
+          align-items: flex-start;
+          flex-direction: column;
+          gap: 10px;
+          padding: 12px 0;
+        }
+        .catalog-stats {
+          gap: 6px 18px;
+          font-size: 11px;
+        }
+        .catalog-stat strong {
+          font-size: 13px;
+          margin-right: 3px;
+        }
+        .catalog-note {
+          font-size: 11px;
+        }
+        .panel-heading {
+          padding: 17px 18px;
+        }
+        .panel-heading h2 {
+          font-size: 15px;
+        }
+        .workspace-body {
+          gap: 20px;
+          padding: 18px;
+        }
+        .upload-zone {
+          min-height: 195px;
+        }
+        .query {
+          height: 210px;
+        }
+        .message {
+          margin: 0 18px 18px;
+        }
+        .primary-button {
+          padding: 13px;
+        }
+        .results {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 11px;
+        }
+        .hit-body {
+          padding: 11px;
+        }
+        .hit h3 {
+          font-size: 12px;
+          margin-bottom: 12px;
+        }
+        .hit-image {
+          padding: 10px;
+        }
+        .score {
+          font-size: 17px;
+        }
+        .score-label {
+          font-size: 9px;
+        }
+        .section-heading h2 {
+          font-size: 21px;
+        }
+        .result-badge {
+          font-size: 10px;
+        }
+        .two {
+          grid-template-columns: 1fr;
+        }
+        .two img {
+          height: 190px;
+        }
+        .explanation > summary {
+          padding: 16px;
+        }
+        .explanation-body {
+          padding: 16px;
+        }
+        .page-footer {
+          flex-direction: column;
+          gap: 3px;
+        }
+        .small-tag {
+          font-size: 10px;
+        }
+        .upload-formats {
+          font-size: 10px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+          scroll-behavior: auto !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"
+            ><svg viewBox="0 0 24 24">
+              <path d="M12 9c-1-2-4-2-4-5a4 4 0 0 1 8 0c0 3-3 3-4 5Z" />
+              <path
+                d="M9 12c-2 1-5 0-6-2a4 4 0 0 1 4-6M15 12c2 1 5 0 6-2a4 4 0 0 0-4-6M9 13c-2 0-4 1-4 3a4 4 0 0 0 7 2 4 4 0 0 0 7-2c0-2-2-3-4-3M12 18v4"
+              />
+              <circle cx="12" cy="11" r="3" /></svg
+          ></span>
+          <span>Hệ cơ sở dữ liệu đa phương tiện · Demo local</span>
+        </div>
+        <h1>Tìm ảnh bông hoa theo nội dung</h1>
+        <p class="lead">
+          Bắt đầu từ một ảnh hoa, tìm 5 ảnh gần nhất theo đặc trưng nội dung.
+        </p>
+        <div id="status" class="catalog-bar" role="status" aria-live="polite">
+          Đang kết nối kho ảnh…
+        </div>
+        <p class="catalog-note">
+          Kho chạy thử; điều kiện nội dung của toàn bộ ảnh chưa được nghiệm thu
+          đầy đủ.
+        </p>
+      </header>
+
+      <section class="panel" aria-labelledby="workspaceTitle">
+        <div class="panel-heading">
+          <h2 id="workspaceTitle">Tìm ảnh tương đồng</h2>
+          <span class="small-tag"
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="4" y="5" width="16" height="12" rx="2" />
+              <path d="M9 21h6M12 17v4" /></svg
+            >Xử lý local</span
+          >
+        </div>
+        <div class="workspace-body">
+          <div class="upload-column">
+            <label class="field-label" for="file">Ảnh cần tìm</label>
+            <label class="upload-zone" id="dropzone" for="file">
+              <input
+                id="file"
+                class="file-input"
+                type="file"
+                accept="image/png,image/jpeg,.jfif,image/webp,image/bmp"
+                aria-label="Chọn ảnh truy vấn từ máy"
+                aria-describedby="fileFormats"
+              />
+              <span class="upload-placeholder" id="uploadEmpty">
+                <span class="upload-icon" aria-hidden="true"
+                  ><svg viewBox="0 0 24 24">
+                    <rect x="3" y="3" width="18" height="18" rx="3" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <path d="m21 15-5-5L5 21M3 16l4-4 4 4" /></svg
+                ></span>
+                <span class="upload-title">Chọn ảnh hoa từ máy</span>
+                <span class="upload-hint">hoặc kéo thả ảnh vào đây</span>
+                <span class="upload-formats" id="fileFormats"
+                  >PNG, JPG/JFIF, WEBP, BMP · Tối đa 20 MiB · 25 triệu
+                  pixel</span
+                >
+              </span>
+              <img
+                id="preview"
+                class="query"
+                hidden
+                alt="Ảnh truy vấn đã chọn"
+              />
+            </label>
+            <div id="fileInfo" class="file-info" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"
+                />
+                <path d="M14 2v6h6" />
+              </svg>
+              <span class="file-meta"
+                ><span id="fileName"></span><span id="fileSize"></span
+              ></span>
+              <button
+                class="clear-file"
+                id="clearFile"
+                type="button"
+                aria-label="Bỏ ảnh đã chọn"
+                title="Bỏ ảnh đã chọn"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m6 6 12 12M18 6 6 18" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="search-action">
+            <label class="field-label" for="preprocessingProfile"
+              >Xử lý ảnh</label
+            >
+            <select
+              id="preprocessingProfile"
+              aria-describedby="preprocessingHint"
+            >
+              <option value="original">Ảnh gốc</option>
+              <option value="segmented" disabled>Tách nền (thử nghiệm)</option>
+            </select>
+            <p id="preprocessingHint" class="action-note">
+              Giữ toàn ảnh và khung giữa như hiện tại.
+            </p>
+            <button id="search" class="primary-button" type="button" disabled>
+              <svg id="searchIcon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="10.5" cy="10.5" r="6.5" />
+                <path d="m16 16 5 5" />
+              </svg>
+              <span
+                id="searchSpinner"
+                class="button-spinner"
+                hidden
+                aria-hidden="true"
+              ></span>
+              <span id="searchText">Tìm 5 ảnh tương đồng</span>
+            </button>
+            <p class="action-note">Xếp theo độ tương đồng giảm dần</p>
+          </div>
+        </div>
+        <div
+          id="message"
+          class="message"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></div>
+      </section>
+
+      <section id="output" hidden aria-labelledby="resultsTitle">
+        <div class="section-heading">
+          <h2 id="resultsTitle">5 ảnh gần nhất</h2>
+          <span class="result-badge">Theo độ tương đồng nội dung</span>
+        </div>
+        <p id="runInfo" class="status"></p>
+        <div id="hits" class="results"></div>
+        <details class="panel explanation">
+          <summary>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 11v6M12 7h.01" /></svg
+            >Giải thích kết quả<span class="summary-hint"
+              >Đặc trưng và cách tính điểm</span
+            ><svg
+              class="summary-chevron"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </summary>
+          <div class="explanation-body">
+            <p class="explanation-intro">
+              Điểm tương đồng S = 1 − D, không phải xác suất cùng loài. Nhãn chỉ
+              để đối chiếu, không tham gia tính điểm.
+            </p>
+            <p class="query-reference" id="queryReference"></p>
+            <div class="two">
+              <figure>
+                <figcaption>Ảnh đưa vào trích đặc trưng</figcaption>
+                <img id="normalized" alt="Ảnh truy vấn sau xử lý" />
+              </figure>
+              <figure id="maskFigure" hidden>
+                <figcaption>
+                  Mặt nạ tiền cảnh dự đoán (trắng: giữ, đen: bỏ)
+                </figcaption>
+                <img id="foregroundMask" alt="Mặt nạ tiền cảnh U²-Net" />
+              </figure>
+            </div>
+            <p id="qa"></p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Hạng</th>
+                    <th scope="col">d tự giám sát</th>
+                    <th scope="col">d học từ ảnh và văn bản</th>
+                    <th scope="col">D</th>
+                    <th scope="col">S</th>
+                  </tr>
+                </thead>
+                <tbody id="numbers"></tbody>
+              </table>
+            </div>
+            <div id="calculation" class="calculation"></div>
+            <details class="raw-details">
+              <summary>Các bước tính cho kết quả đầu tiên</summary>
+              <div id="manual"></div>
+            </details>
+            <a id="traceLink" class="trace-link" download
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4" /></svg
+              >Đọc trace đầy đủ của lượt này</a
+            >
+            <details class="raw-details">
+              <summary>Vectơ đặc trưng và thời gian xử lý</summary>
+              <pre id="vectors"></pre>
+            </details>
+          </div>
+        </details>
+      </section>
+      <footer class="page-footer">
+        <span>Đề tài: Xây dựng hệ CSDL lưu trữ và tìm kiếm ảnh bông hoa</span
+        ><span>Ảnh truy vấn không tự được thêm vào kho.</span>
+      </footer>
+    </main>
+    <script>
+      const by = (id) => document.getElementById(id);
+      const num = (x) => (x == null ? "Không áp dụng" : x.toFixed(6));
+      const count = (x) => Number(x).toLocaleString("vi-VN");
+      let encoded = "",
+        busy = false,
+        selection = 0;
+
+      function message(text = "", kind = "info") {
+        by("message").textContent = text;
+        by("message").className = "message " + kind;
+        by("message").hidden = !text;
+      }
+
+      function clearResults() {
+        by("output").hidden = true;
+        by("hits").replaceChildren();
+        by("numbers").replaceChildren();
+      }
+
+      function resetSelection(clearInput = true) {
+        encoded = "";
+        by("search").disabled = true;
+        by("preview").hidden = true;
+        by("preview").removeAttribute("src");
+        by("uploadEmpty").hidden = false;
+        by("fileInfo").hidden = true;
+        if (clearInput) by("file").value = "";
+        clearResults();
+        message();
+      }
+
+      async function chooseFile(file) {
+        if (busy) return;
+        const token = ++selection;
+        resetSelection(false);
+        if (!file) return;
+        if (!/\.(png|jpe?g|jfif|webp|bmp)$/i.test(file.name)) {
+          message("Hãy chọn ảnh PNG, JPG/JFIF, WEBP hoặc BMP.", "error");
+          return;
+        }
+        if (file.size > 20971520) {
+          message(
+            "Ảnh vượt giới hạn 20 MiB. Hãy chọn một tệp nhỏ hơn.",
+            "error",
+          );
+          return;
+        }
+        try {
+          const data = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () =>
+              reject(new Error("Không đọc được tệp ảnh. Hãy chọn lại ảnh."));
+            reader.readAsDataURL(file);
+          });
+          const image = new Image();
+          image.src = data;
+          await image.decode();
+          if (image.naturalWidth * image.naturalHeight > 25000000) {
+            throw new Error(
+              `Ảnh ${image.naturalWidth.toLocaleString("vi-VN")} × ${image.naturalHeight.toLocaleString("vi-VN")} vượt giới hạn 25 triệu pixel. Hãy dùng bản ảnh có độ phân giải thấp hơn.`,
+            );
+          }
+          if (token !== selection) return;
+          encoded = data.split(",")[1];
+          by("preview").src = data;
+          by("preview").hidden = false;
+          by("uploadEmpty").hidden = true;
+          by("fileName").textContent = file.name;
+          by("fileSize").textContent =
+            file.size >= 1048576
+              ? (file.size / 1048576).toLocaleString("vi-VN", {
+                  maximumFractionDigits: 2,
+                }) + " MiB"
+              : Math.max(1, Math.round(file.size / 1024)) + " KiB";
+          by("fileInfo").hidden = false;
+          by("search").disabled = false;
+        } catch (error) {
+          if (token === selection)
+            message(
+              error.message.startsWith("Không đọc") ||
+                error.message.includes("25 triệu pixel")
+                ? error.message
+                : "Tệp này không mở được thành ảnh. Hãy chọn một ảnh hợp lệ.",
+              "error",
+            );
+        }
+      }
+
+      fetch("/api/status")
+        .then(async (response) => {
+          const status = await response.json();
+          if (!response.ok || status.error)
+            throw new Error(status.error || "Chưa kết nối được kho ảnh.");
+          for (const profile of status.preprocessing_profiles || []) {
+            const option = by("preprocessingProfile").querySelector(
+              `option[value="${profile.id}"]`,
+            );
+            if (option) option.disabled = !profile.available;
+          }
+          const stats = document.createElement("div");
+          stats.className = "catalog-stats";
+          for (const [value, label] of [
+            [status.images, "ảnh trong kho"],
+            [status.labels, "nhãn thư mục"],
+            [status.images * 4, "vectơ đặc trưng"],
+          ]) {
+            const item = document.createElement("span");
+            item.className = "catalog-stat";
+            const number = document.createElement("strong");
+            number.textContent = count(value);
+            item.append(number, document.createTextNode(label));
+            stats.append(item);
+          }
+          const connection = document.createElement("span");
+          connection.className = "connection";
+          connection.textContent = "MySQL " + status.mysql_version;
+          by("status").replaceChildren(stats, connection);
+        })
+        .catch((error) => {
+          by("status").textContent =
+            error.message || "Chưa kết nối được dịch vụ local.";
+        });
+
+      by("file").addEventListener("change", () =>
+        chooseFile(by("file").files[0]),
+      );
+      // Chọn tiền xử lý đồng thời chọn đúng kho vectơ; không dùng lẫn hai phiên.
+      by("preprocessingProfile").addEventListener("change", () => {
+        clearResults();
+        by("preprocessingHint").textContent =
+          by("preprocessingProfile").value === "segmented"
+            ? "Thử nghiệm tách nền; kiểm tra nội bộ cho kết quả tìm kiếm thấp hơn chế độ Ảnh gốc."
+            : "Giữ toàn ảnh và khung giữa như hiện tại.";
+      });
+      by("clearFile").addEventListener("click", () => {
+        if (!busy) {
+          ++selection;
+          resetSelection();
+          by("file").focus();
+        }
+      });
+      for (const event of ["dragenter", "dragover"])
+        by("dropzone").addEventListener(event, (e) => {
+          e.preventDefault();
+          if (!busy) by("dropzone").classList.add("drag-over");
+        });
+      by("dropzone").addEventListener("dragleave", (e) => {
+        if (!by("dropzone").contains(e.relatedTarget))
+          by("dropzone").classList.remove("drag-over");
+      });
+      by("dropzone").addEventListener("drop", (e) => {
+        e.preventDefault();
+        by("dropzone").classList.remove("drag-over");
+        if (!busy) {
+          by("file").value = "";
+          chooseFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      function setBusy(value) {
+        busy = value;
+        by("search").disabled = value || !encoded;
+        by("search").classList.toggle("is-loading", value);
+        by("search").setAttribute("aria-busy", String(value));
+        by("searchText").textContent = value
+          ? "Đang tìm ảnh…"
+          : "Tìm 5 ảnh tương đồng";
+        by("searchSpinner").hidden = !value;
+        by("searchIcon").hidden = value;
+        for (const id of ["file", "clearFile", "preprocessingProfile"])
+          by(id).disabled = value;
+        by("dropzone").classList.toggle("is-busy", value);
+      }
+
+      by("search").addEventListener("click", async () => {
+        if (!encoded || busy) return;
+        setBusy(true);
+        clearResults();
+        message("Đang trích đặc trưng và so sánh với kho ảnh…");
+        try {
+          const response = await fetch("/api/search", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              image_base64: encoded,
+              preprocessing_profile: by("preprocessingProfile").value,
+            }),
+          });
+          const result = await response.json();
+          if (!response.ok)
+            throw new Error(
+              result.error || "Chưa thực hiện được truy vấn. Hãy thử lại.",
+            );
+          by("runInfo").textContent =
+            `${count(result.candidate_count)} ảnh được so sánh · Xếp theo độ tương đồng giảm dần${result.query_is_gallery_byte_match ? " · Đã loại ảnh tự khớp/nhóm gần trùng" : ""}`;
+          for (const hit of result.results) {
+            const card = document.createElement("article");
+            card.className = "hit";
+            const frame = document.createElement("div");
+            frame.className = "hit-image";
+            const image = document.createElement("img");
+            image.src = "/image/" + hit.image_id;
+            image.alt = hit.label;
+            const rank = document.createElement("span");
+            rank.className = "rank";
+            rank.textContent = hit.rank;
+            rank.setAttribute("aria-label", "Hạng " + hit.rank);
+            frame.append(image, rank);
+            const body = document.createElement("div");
+            body.className = "hit-body";
+            const title = document.createElement("h3");
+            title.textContent = hit.label;
+            const scoreRow = document.createElement("div");
+            scoreRow.className = "score-row";
+            const label = document.createElement("span");
+            label.className = "score-label";
+            label.textContent = "Điểm tương đồng S";
+            const score = document.createElement("span");
+            score.className = "score";
+            score.textContent = hit.similarity.toFixed(4);
+            scoreRow.append(label, score);
+            const bar = document.createElement("div");
+            bar.className = "score-bar";
+            bar.setAttribute("aria-hidden", "true");
+            const fill = document.createElement("span");
+            fill.style.width =
+              Math.min(1, Math.max(0, hit.similarity)) * 100 + "%";
+            bar.append(fill);
+            body.append(title, scoreRow, bar);
+            card.append(frame, body);
+            by("hits").append(card);
+            const tr = document.createElement("tr");
+            const parts = [hit.d_dino, hit.d_siglip];
+            for (const value of [
+              hit.rank,
+              ...parts.map(num),
+              num(hit.distance_total),
+              num(hit.similarity),
+            ]) {
+              const td = document.createElement("td");
+              td.textContent = value;
+              tr.append(td);
+            }
+            by("numbers").append(tr);
+          }
+          by("normalized").src = `/query/${result.query_id}/query.png`;
+          const segmentation = result.background_removal;
+          by("maskFigure").hidden = !segmentation?.enabled;
+          if (segmentation?.enabled)
+            by("foregroundMask").src = `/query/${result.query_id}/mask.png`;
+          by("qa").textContent = segmentation?.enabled
+            ? segmentation.accepted
+              ? "Đã dùng mặt nạ U²-Net để thay nền bằng màu trắng. Mô hình tìm tiền cảnh nói chung, có thể giữ cả lá và thân."
+              : segmentation.fallback_reason
+            : result.query_region?.accepted
+              ? "So sánh cả ảnh gốc và vùng chủ thể ước lượng trên nền trắng."
+              : "So sánh ảnh gốc và khung nhìn giữa ảnh.";
+          by("queryReference").textContent =
+            "Đặc trưng thị giác kết hợp · Mã truy vấn: " + result.query_id;
+          const first = result.results[0];
+          by("calculation").textContent =
+            `Kết quả 1: D = ${first.weighted_terms.map(num).join(" + ")} = ${num(first.distance_total)}; S = 1 − D = ${num(first.similarity)}.`;
+          by("manual").replaceChildren();
+          const precise = (x) => Number(x).toFixed(10);
+          for (const [key, model] of Object.entries(
+            result.manual_calculation.models,
+          )) {
+            const title = document.createElement("p");
+            title.textContent =
+              (key === "dino"
+                ? "Đặc trưng thị giác tự giám sát"
+                : "Đặc trưng thị giác học từ ảnh và văn bản") +
+              ` (${model.dimension} chiều; ${model.query_view} → ${model.gallery_view})`;
+            const terms = document.createElement("pre");
+            terms.textContent =
+              model.first_terms
+                .map(
+                  (t) =>
+                    `${t.index}: ${precise(t.query)} × ${precise(t.gallery)} = ${precise(t.product)}`,
+                )
+                .join("\n") +
+              `\nTổng các tích còn lại = ${precise(model.remaining_sum)}\nTổng đủ ${model.dimension} chiều = ${precise(model.dot_product)}\nKhoảng cách = (1 − cos) / 2 = ${precise((1 - Math.min(1, Math.max(-1, model.dot_product))) / 2)}`;
+            const blocks = document.createElement("pre");
+            blocks.textContent =
+              "Tổng tích theo nhóm tọa độ:\n" +
+              model.blocks
+                .map((b) => `${b.start}–${b.end}: ${precise(b.sum)}`)
+                .join("\n");
+            by("manual").append(title, terms, blocks);
+          }
+          by("vectors").textContent = JSON.stringify(
+            {
+              manual_calculation: result.manual_calculation,
+              background_removal: result.background_removal,
+              vectors: result.vectors,
+              query_region: result.query_region,
+              query_region_vectors: result.query_region_vectors,
+              scaler: result.scaler,
+              component_names: result.component_names,
+              weights: result.weights,
+              source_pages: result.source_pages,
+              timings_ms: result.timings_ms,
+            },
+            null,
+            2,
+          );
+          by("traceLink").href = `/query/${result.query_id}/trace.json`;
+          by("output").hidden = false;
+          message(
+            result.fallback_reason ||
+              "Đã tìm được 5 ảnh. Bạn có thể mở phần giải thích để xem cách tính điểm.",
+            result.fallback_reason ? "notice" : "success",
+          );
+          by("output").scrollIntoView({
+            behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+              ? "auto"
+              : "smooth",
+            block: "start",
+          });
+        } catch (error) {
+          message(
+            error.message ||
+              "Không kết nối được dịch vụ tìm kiếm. Hãy thử lại.",
+            "error",
+          );
+        } finally {
+          setBusy(false);
+        }
+      });
+    </script>
+  </body>
 </html>

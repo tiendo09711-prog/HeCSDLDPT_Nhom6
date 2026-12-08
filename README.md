@@ -6,7 +6,7 @@
 
 Repository không chứa trọng số `models/**/*.safetensors`, dữ liệu local trong `data/`, kết quả chạy trong `artifacts/`, bản sao lưu, môi trường Python hoặc thông tin kết nối trong `.local/`. Các tệp này vẫn được giữ trên máy hiện tại; clone repository riêng sẽ chưa đủ để chạy demo.
 
-Nguồn mô hình, revision và SHA-256 được giữ trong `config.json`; thẻ mô hình và cấu hình ở `models/dino/` và `models/siglip/`. Khi chuẩn bị máy khác, cần tải trọng số từ đúng nguồn công khai và revision này, đặt tại `models/dino/model.safetensors` và `models/siglip/model.safetensors`, rồi kiểm SHA-256. Dữ liệu ảnh, manifest và CSDL local cần được chuẩn bị riêng theo phạm vi bàn giao. Runtime chỉ đọc trọng số local, không tự tải mô hình.
+Nguồn mô hình, revision và SHA-256 được giữ trong `config.json`; thẻ mô hình và cấu hình ở `models/dino/`, `models/siglip/` và `models/u2net/`. Khi chuẩn bị máy khác, cần tải trọng số từ đúng nguồn công khai và revision này, đặt tại `models/dino/model.safetensors` và `models/siglip/model.safetensors`, rồi kiểm SHA-256. U²-Net được thiết lập riêng bằng `cli.py setup-background`. Dữ liệu ảnh, manifest và CSDL local cần được chuẩn bị riêng theo phạm vi bàn giao. Runtime chỉ đọc trọng số local, không tự tải mô hình.
 
 ## Thành viên lấy mã và tự học
 
@@ -25,7 +25,7 @@ Chỉ đọc mã thì chưa cần cài Python, tải trọng số hay khởi đ�
 |---|---|---|
 | 1 | README này, [config.json](config.json) | Đầu vào một ảnh, đầu ra đúng năm ảnh; nhãn không dùng để chọn kết quả; tham số nào là lựa chọn của nhóm |
 | 2 | [features.py](features.py): `prepare` | Giải mã ảnh, xử lý alpha, co giữ tỉ lệ vào 400 × 300, đệm trắng và đánh dấu vùng ảnh hợp lệ |
-| 3 | [visual_features.py](visual_features.py): `views`, `encoder`, `encode_images`, `unit_rows` | Hai khung ảnh, hai bộ mã hóa local cố định, bốn vectơ và chuẩn hóa L2; phân biệt kích thước chung với đầu vào 224/256 của từng mô hình |
+| 3 | [background_removal.py](background_removal.py), [profiles.py](profiles.py), [visual_features.py](visual_features.py): `extract_visual`, `views`, `encoder`, `encode_images`, `unit_rows` | Phân biệt vùng đệm valid với alpha tiền cảnh; hai cấu hình gốc/tách nền, hai khung ảnh, hai bộ mã hóa, bốn vectơ và chuẩn hóa L2 |
 | 4 | [visual_retrieval.py](visual_retrieval.py): `visual_distances`, `expanded_distances`, `explain_pair`; [retrieval.py](retrieval.py): `rank5` | Bốn cặp khung, cosin lớn nhất mỗi nhóm, đổi khoảng cách, cộng hai trọng số; chọn trọn nhánh vùng/gốc, loại tự khớp và xử lý đồng hạng |
 | 5 | [visual_store.py](visual_store.py), [database.py](database.py), [mysql_store.py](mysql_store.py), [sql/](sql/) | Ảnh, vectơ, pipeline, snapshot, query_run và query_hit liên kết ra sao; vì sao kiểm hash, phiên thư viện và giao dịch |
 | 6 | [cli.py](cli.py), [app.py](app.py), [index.html](index.html) | Theo một lệnh tìm hoặc thao tác trên web tới bộ trích, bộ tính điểm, năm kết quả và phần giải thích |
@@ -57,7 +57,7 @@ Set-Location Ma_nguon
 .venv/Scripts/python.exe -B -X utf8 app.py
 ```
 
-Mở http://127.0.0.1:8501, chọn ảnh và bấm **Tìm 5 ảnh tương đồng**. Trong **Giải thích kết quả**, có hai khoảng cách, phép cộng điểm, các tích tọa độ và tổng theo đoạn để tính lại. Ctrl+C dừng web; MySQL chạy riêng. Khởi động lại web sau khi tạo phiên dữ liệu mới. Các script Start_Demo.ps1 và Start_Database.ps1 nằm trong thư mục mã nguồn.
+Mở http://127.0.0.1:8501, chọn ảnh, chọn **Ảnh gốc** hoặc **Tách nền (thử nghiệm)** rồi bấm **Tìm 5 ảnh tương đồng**. Cấu hình mặc định vẫn là ảnh gốc; lựa chọn tách nền chỉ khả dụng sau khi xây xong kho tương ứng. Trong **Giải thích kết quả**, có ảnh sau xử lý, mặt nạ dự đoán nếu bật tách nền, hai khoảng cách, phép cộng điểm và các tích tọa độ để tính lại. Ctrl+C dừng web; MySQL chạy riêng. Khởi động lại web sau khi tạo phiên dữ liệu mới. Các script Start_Demo.ps1 và Start_Database.ps1 nằm trong thư mục mã nguồn.
 
 MySQL Community Server 8.4.3 / InnoDB chạy tại 127.0.0.1:3307, CSDL hecsdl_flowers. Thông tin kết nối chỉ lưu trong `.local/`; không đưa vào báo cáo hoặc nhật ký. Runtime đọc ảnh kết quả và đặc trưng từ MySQL, không dùng SQLite. Trọng số mô hình ở `models/`, đã khóa phiên và mã băm; suy luận không tải tệp hoặc gọi dịch vụ bên ngoài.
 
@@ -74,13 +74,53 @@ Nếu biên truy vấn đủ trắng và tìm được hộp vùng phù hợp, t
 
 Loại tự khớp byte và nhóm trùng đã gắn; quét toàn bộ ứng viên. Sắp theo `(D, image_id)` rồi lấy năm mã khác nhau, trước khi làm tròn. Thiếu năm ứng viên hoặc ảnh không hợp lệ sẽ báo lỗi. S không phải xác suất cùng loài.
 
+## Tách nền U²-Net và giữ luồng ảnh gốc
+
+Hai lựa chọn chỉ khác tiền xử lý, vẫn dùng cùng DINOv2/SigLIP2, bốn vectơ/ảnh, chuẩn hóa L2, cosin, trọng số và cách xếp đúng năm kết quả:
+
+| Cấu hình | Ảnh trước bộ mã hóa | ROI cũ | Kho vectơ |
+|---|---|---|---|
+| `original` (mặc định) | Ảnh còn nền, khung toàn/giữa | Giữ phép chọn hộp cho ảnh biên trắng | Snapshot gốc |
+| `segmented` | U²-Net dự đoán alpha theo pixel, ghép nền trắng, giữ khung toàn/giữa | Tắt vì đã dùng mặt nạ tiền cảnh | Snapshot riêng, trích lại cả kho |
+
+Ảnh kết quả vẫn hiển thị ảnh nguồn để đối chiếu; vectơ của kho `segmented` được tính từ ảnh đã qua bước tách nền. Mở **Giải thích kết quả** để xem ảnh truy vấn sau xử lý và mặt nạ thực tế của lượt tìm.
+
+U²-Net là mô hình học sẵn qua `rembg`, chạy CPU local; cấu hình mặc định dùng bản nhỏ U²-NetP để phù hợp máy demo, có thể đổi sang bản đầy đủ theo hướng dẫn trong `models/u2net/README.md`. Nó dự đoán tiền cảnh nói chung, có thể giữ cả hoa, lá và thân. Nhóm tích hợp và kiểm tra kết quả, không tự huấn luyện mô hình này. Đây là mặt nạ pixel thực sự nhưng chưa phải bảo đảm chỉ phân đoạn đúng bông hoa. Không có mặt nạ tham chiếu để công bố IoU/Dice hoặc bằng chứng mặc định rằng truy hồi tốt hơn.
+
+Mã [background_removal.py](background_removal.py) kiểm checkpoint, tạo session không tự tải, dự đoán mask và ghép nền. Mã [visual_features.py](visual_features.py) giữ nguyên hai khung và hai encoder. `valid` vẫn chỉ đánh dấu hình chữ nhật ảnh thật; ở nhánh mới, `alpha_mask` là mặt nạ tiền cảnh mềm và `mask` là bản nhị phân ngưỡng 128. Mặt nạ có tỉ lệ tiền cảnh ngoài khoảng 0,005–0,995 sẽ bị từ chối, giữ ảnh gốc và ghi `fallback_reason`; kiểm diện tích không chứng minh mặt nạ đúng ngữ nghĩa. Thiếu/sai trọng số báo lỗi, không âm thầm bỏ bước tách nền.
+
+Thiết lập và xây kho (không sửa ảnh nguồn, không xóa lịch sử CSDL):
+
+```powershell
+.venv/Scripts/python.exe -B -X utf8 cli.py setup-background
+.venv/Scripts/python.exe -B -X utf8 cli.py ingest --profile original
+.venv/Scripts/python.exe -B -X utf8 cli.py ingest --profile segmented
+.venv/Scripts/python.exe -B -X utf8 app.py
+```
+
+Lệnh thiết lập là bước duy nhất được tải U²-Net từ nguồn công khai. Nếu bị ngắt khi xây kho, chạy lại lệnh `ingest` tương ứng; checkpoint trong `artifacts/descriptor_cache/` chỉ được dùng lại khi khớp code/cấu hình/thư viện, ảnh và mã băm vectơ. Snapshot chỉ được ghi sau khi toàn bộ đặc trưng đã hợp lệ. Đổi code xử lý có thể yêu cầu xây lại hai snapshot; các phiên cũ vẫn được giữ.
+
+Chạy tìm kiếm và đánh giá từng cấu hình:
+
+```powershell
+.venv/Scripts/python.exe -B -X utf8 cli.py search --profile segmented --image 'C:/duong-dan/anh-moi.png'
+.venv/Scripts/python.exe -B -X utf8 cli.py evaluate --profile original
+.venv/Scripts/python.exe -B -X utf8 cli.py evaluate --profile segmented
+```
+
+API `/api/search` nhận thêm `preprocessing_profile: "original" | "segmented"`; bỏ trường này thì dùng luồng gốc. Backend tự chọn đúng snapshot, không so vectơ truy vấn đã tách nền với kho ảnh còn nền. Trace lưu model/hash, tỉ lệ mask, trạng thái áp dụng và nguyên nhân fallback. `/query/<query_id>/mask.png` là alpha dự đoán ở nhánh tách nền; ở nhánh gốc vẫn là vùng ảnh hợp lệ.
+
+Mã Python đã được định dạng bằng Black, HTML/CSS/JavaScript được giãn dòng; chú thích tiếng Việt giải thích mục đích các bước nghiệp vụ. Khi chỉnh mã tiếp, có thể cài `requirements-dev.txt` rồi chạy `.venv/Scripts/python.exe -m black *.py tests`. Xem [models/u2net/README.md](models/u2net/README.md) để lần từ code tích hợp sang mã kiến trúc gốc và bài báo.
+
 ## Dữ liệu và phiên xử lý
 
-Phiên hiện tại **s_f4fc0e9186c20efd**, pipeline **p_5490846000f93fb9**: **1.041 ảnh, 124 nhãn thư mục, 4.164 vectơ**. Mỗi loại `dino_full`, `dino_center`, `siglip_full`, `siglip_center` có 1.041 bản ghi. Vectơ lưu `<f4`, bốn byte/số; `region_id=NULL`. Bảng `image_region` và các cột màu/hình dạng của `query_hit` chỉ giữ lịch sử; lượt mới không tạo vùng gallery và đặt các cột cũ NULL. Hai khoảng cách mới nằm trong `feature_trace_json`.
+Mốc trước bổ sung tách nền được ghi bên dưới để truy vết. Hai cấu hình hiện được xây thành các snapshot độc lập; xem `artifacts/visual/ingestion_original.json`, `artifacts/visual/ingestion_segmented.json` trên máy gốc hoặc `/api/status` để biết trạng thái chạy thực tế.
+
+Mốc gốc trước nâng cấp: **s_f4fc0e9186c20efd**, pipeline **p_5490846000f93fb9**: **1.041 ảnh, 124 nhãn thư mục, 4.164 vectơ**. Mỗi loại `dino_full`, `dino_center`, `siglip_full`, `siglip_center` có 1.041 bản ghi. Vectơ lưu `<f4`, bốn byte/số; `region_id=NULL`. Bảng `image_region` và các cột màu/hình dạng của `query_hit` chỉ giữ lịch sử; lượt mới không tạo vùng gallery và đặt các cột cũ NULL. Hai khoảng cách nằm trong `feature_trace_json`.
 
 Danh mục nguồn ở `data/source_manifest.json`. Mã nhập kho kiểm đường dẫn, byte ảnh, loại/chiều/mã băm vectơ, mô hình và thư viện; ghi phiên xử lý, đặc trưng và snapshot trong giao dịch. Ảnh mới được trích lại. Vectơ nguồn cũ chỉ được dùng khi bằng chứng tương đương tại `data/visual_reuse_proof.json` khớp mã trích, tham số, mô hình, thư viện, ảnh và mã băm từng vectơ. Lần thu gọn giữ nguyên bốn vectơ của toàn bộ ảnh; ba ảnh được trích lại cho sai khác 0. Chạy nhập lại cùng dữ liệu kiểm toàn vẹn rồi trả `reused=true`.
 
-Các phương pháp cũ đã được bỏ khỏi module chạy, CLI và API. Mã nội bộ E1 chỉ giữ để tương thích bản ghi và lời gọi cũ của chính phương pháp đang dùng. Không có tham số chọn phương pháp trên CLI hoặc giao diện. SQL migration và dữ liệu cũ giữ nguyên để đọc lịch sử; bản phục hồi mã trước thu gọn ở `../Docs/analysis/0005/single_method/_recovery/`.
+Các phương pháp cũ B0/C2 đã được bỏ khỏi module chạy, CLI và API. Mã nội bộ E1 chỉ giữ để tương thích bản ghi và lời gọi cũ của chính phương pháp đang dùng. Lựa chọn gốc/tách nền mới chỉ đổi tiền xử lý, vẫn dùng cùng bộ trích và công thức truy hồi. SQL migration và dữ liệu cũ giữ nguyên để đọc lịch sử; bản phục hồi mã trước thu gọn ở `../Docs/analysis/0005/single_method/_recovery/`.
 
 Lệnh quản trị `migrate` cũ chỉ trả hướng dẫn sang bộ nhập hiện tại; không chạy lại thao tác chuyển SQLite lịch sử. Việc dựng trên máy sạch chưa được nghiệm thu.
 
@@ -93,9 +133,26 @@ Lệnh quản trị `migrate` cũ chỉ trả hướng dẫn sang bộ nhập hi
 .venv/Scripts/python.exe -B -X utf8 -m pytest tests -q -p no:cacheprovider
 ```
 
-`evaluate` là phép kiểm nội bộ trên vectơ ảnh kho, loại chính ảnh và nhóm trùng; chỉ dùng khung toàn/giữa, không có nhánh vùng truy vấn. Không gọi kết quả đó là đánh giá ảnh mới độc lập hoặc thời gian suy luận ảnh mới.
+`evaluate --profile original` và `evaluate --profile segmented` kiểm nội bộ trên vectơ kho của từng cấu hình, loại chính ảnh và nhóm trùng; chỉ dùng khung toàn/giữa, không có nhánh ROI truy vấn. Giao thức lưu rõ cấu hình tiền xử lý. Không gọi kết quả đó là đánh giá ảnh mới độc lập hoặc thời gian suy luận ảnh mới.
 
-## Kiểm chứng sau thu gọn
+## Kiểm chứng tích hợp tách nền ngày 08/12/2026
+
+- 40 kiểm thử đạt; kiểm API mở rộng từ chối profile sai kiểu cũng đạt. Black, cú pháp JavaScript và bốn script PowerShell đạt kiểm tra.
+- Snapshot gốc `s_8a411ac0e9d83fd6`, pipeline `p_87d20498c40e847a`: đủ 1.041 ảnh, 4.164 vectơ bằng chính xác snapshot trước nâng cấp, sai khác lớn nhất 0.
+- Snapshot tách nền `s_954bc6aeaf11a442`, pipeline `p_258fd61b50262ae1`: 1.041 ảnh, 4.164 vectơ trích lại bằng U²-NetP. Có 1.033 mặt nạ qua ngưỡng diện tích và 8 trường hợp giữ ảnh gốc. Đây không phải số mặt nạ đã chấm đúng.
+- Tái trích một ảnh thật cho vectơ bằng bản lưu (sai khác 0); nhập lại profile tách nền không tăng số bản ghi; dùng sai snapshot giữa hai profile bị từ chối.
+- Đã kiểm giao diện thật ở cả hai cấu hình: mỗi lượt trả đúng năm ảnh, ảnh sau xử lý/mặt nạ và phép tính hiển thị đúng, không lỗi JavaScript, chỉ gọi mạng loopback. Ảnh chụp và trace ở `artifacts/segmentation_validation/` trên máy gốc.
+
+Đánh giá leave-one-out trên đủ 1.041 ảnh, loại chính ảnh và nhóm trùng, cùng công thức và khung toàn/giữa, không thêm ROI truy vấn:
+
+| Cấu hình | Mean Precision@5 |
+|---|---:|
+| Ảnh gốc | 83,65% |
+| Tách nền U²-NetP | 70,87% |
+
+Nhánh tách nền chưa cải thiện truy hồi trong phép kiểm này, nên giao diện đánh dấu **thử nghiệm**, còn mặc định vẫn là **Ảnh gốc**. Các số trên không phải kết quả trên ảnh mới độc lập và không đo độ đúng của mặt nạ theo IoU/Dice. Bằng chứng local ở `artifacts/segmentation_validation/`, các thư mục `artifacts/evaluation_runs/` và `artifacts/pytest_final_output.txt`.
+
+## Mốc kiểm chứng trước bổ sung tách nền
 
 31 kiểm thử đạt, gồm công thức độc lập, chuẩn hóa, xếp hạng, từ chối phương pháp đã bỏ, dữ liệu MySQL và HTTP. Tái tính 245 truy vấn từ vectơ đã lưu trên toàn kho cho đúng cùng năm mã, thứ tự và khoảng cách (sai khác lớn nhất 0). Kiểm giao diện mới với ảnh mơ trả năm ảnh, có phần tính chi tiết, không lỗi JavaScript. Bằng chứng ở `../Docs/analysis/0005/single_method/`.
 

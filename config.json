@@ -10,6 +10,18 @@
   "family": "visual",
   "default_mode": "E1",
   "visual": {
+    "background_removal": {
+      "enabled": false,
+      "model": "u2netp",
+      "model_path": "Ma_nguon/models/u2net/u2netp.onnx",
+      "sha256": "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8",
+      "threshold": 128,
+      "min_foreground_fraction": 0.005,
+      "max_foreground_fraction": 0.995,
+      "background": "white",
+      "source": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",
+      "semantic_scope": "general_foreground_not_flower_only"
+    },
     "dino_weight": 0.5,
     "multi_view": true,
     "models": [

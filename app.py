@@ -274,10 +274,10 @@ def main():
     server = create_server(args.port)
     try:
         if Handler.gallery["config"].get("family") == "visual":
-            from processing.visual_features import encoder
+            from processing.visual_features import load_dino_weights, load_siglip_weights
 
-            for name in ("dino", "siglip"):
-                server.search_executor.submit(encoder, name).result()
+            server.search_executor.submit(load_dino_weights).result()
+            server.search_executor.submit(load_siglip_weights).result()
             if "segmented" in Handler.galleries:
                 from processing.background_removal import segmentation_session
 

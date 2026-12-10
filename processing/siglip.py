@@ -30,44 +30,73 @@ def validate_siglip(weights):
     check_weights(weights, shapes)
 
 
-def transformer_block(x, weights, index, trace):
+def transformer_block(transformer_tokens, weights, index, trace):
     name = f"blocks.{index}"
-    normalized = layer_norm(x, weights, name + ".norm1")
-    x = x + self_attention(normalized, weights, name + ".attn", 12, trace)
-    normalized = layer_norm(x, weights, name + ".norm2")
-    return x + mlp(normalized, weights, name + ".mlp")
-
-
-def attention_pooling(x, weights, trace):
-    batch, tokens, _ = x.shape
-    # Một truy vấn học sẵn đọc K,V của 256 patch. Attention có dạng B×12×1×256.
-    latent = weights["attn_pool.latent"].expand(batch, -1, -1)
-    q = linear(latent, weights, "attn_pool.q").reshape(batch, 1, 12, 64).transpose(1, 2)
-    kv = linear(x, weights, "attn_pool.kv")
-    k, v = kv.reshape(batch, tokens, 2, 12, 64).permute(2, 0, 3, 1, 4)
+    # Pre-Norm → Attention (12 head) → Residual thứ nhất; không có LayerScale.
+    normalized_attention_input = layer_norm(transformer_tokens, weights, name + ".norm1")
+    attention_output = self_attention(
+        normalized_attention_input, weights, name + ".attn", 12, trace
+    )
+    attention_residual = transformer_tokens + attention_output
+    # Pre-Norm → MLP 768→3072→768 → Residual thứ hai.
+    normalized_mlp_input = layer_norm(attention_residual, weights, name + ".norm2")
+    mlp_output = mlp(normalized_mlp_input, weights, name + ".mlp", trace)
+    output_tokens = attention_residual + mlp_output
     if trace is not None:
-        trace("pool.latent", latent)
-    pooled = attention(q, k, v, trace, "pool")
-    pooled = linear(pooled, weights, "attn_pool.proj")
-    normalized = layer_norm(pooled, weights, "attn_pool.norm")
-    return (pooled + mlp(normalized, weights, "attn_pool.mlp"))[:, 0]
+        trace("norm1", normalized_attention_input)
+        trace("residual1", attention_residual)
+        trace("norm2", normalized_mlp_input)
+        trace("mlp", mlp_output)
+    return output_tokens
 
 
-def siglip_forward(x, weights, trace=None):
-    # B×3×256×256 → B×256×768.
-    if x.ndim != 4 or x.shape[1:] != (3, 256, 256):
+def attention_pooling(patch_tokens, weights, trace):
+    batch, tokens, _ = patch_tokens.shape
+    # Latent B×1×768 tạo Q; 256 patch tạo K,V. Mỗi head có 64 chiều.
+    latent_token = weights["attn_pool.latent"].expand(batch, -1, -1)
+    query = linear(latent_token, weights, "attn_pool.q")
+    query_heads = query.reshape(batch, 1, 12, 64).transpose(1, 2)
+    # Ma trận KV gộp [W_K;W_V], tách thành 2×B×12×256×64.
+    key_value = linear(patch_tokens, weights, "attn_pool.kv")
+    key_heads, value_heads = key_value.reshape(batch, tokens, 2, 12, 64).permute(
+        2, 0, 3, 1, 4
+    )
+    if trace is not None:
+        trace("pool.latent", latent_token)
+    # Softmax(QKᵀ/√64)V → ghép head B×1×768 → chiếu tuyến tính.
+    merged_heads = attention(query_heads, key_heads, value_heads, trace, "pool")
+    pooled_tokens = linear(merged_heads, weights, "attn_pool.proj")
+    normalized_pool = layer_norm(pooled_tokens, weights, "attn_pool.norm")
+    pooled_mlp = mlp(normalized_pool, weights, "attn_pool.mlp", trace)
+    # Residual của pooling là đầu ra phép chiếu, đúng checkpoint tham khảo.
+    pooled_residual = pooled_tokens + pooled_mlp
+    if trace is not None:
+        trace("pool.projection", pooled_tokens)
+        trace("pool.norm", normalized_pool)
+        trace("pool.mlp", pooled_mlp)
+        trace("pool.residual", pooled_residual)
+    return pooled_residual[:, 0]  # B×768.
+
+
+def siglip_forward(images, weights, trace=None):
+    """B×3×256×256 → B×768; extract_siglip_features chuẩn hóa L2."""
+    if images.ndim != 4 or images.shape[1:] != (3, 256, 256):
         raise ValueError("SigLIP2 cần tensor B×3×256×256.")
-    x = patch_embedding(x, weights, 16, trace)
-    position = weights["pos_embed"]
-    x = x + position
+    # 256 patch 3×16×16=768 → patch token 768 chiều.
+    patch_tokens = patch_embedding(images, weights, 16, trace)
+    position_embeddings = weights["pos_embed"]
+    transformer_tokens = patch_tokens + position_embeddings  # B×256×768.
     if trace is not None:
-        trace("position", position)
-        trace("tokens", x)
+        trace("position", position_embeddings)
+        trace("tokens", transformer_tokens)
     for index in range(12):
-        x = transformer_block(x, weights, index, trace if index == 0 else None)
+        transformer_tokens = transformer_block(
+            transformer_tokens, weights, index, trace if index == 0 else None
+        )
         if trace is not None:
-            trace(f"block_{index}", x)
-    x = layer_norm(x, weights, "norm")
+            trace(f"block_{index}", transformer_tokens)
+    normalized_tokens = layer_norm(transformer_tokens, weights, "norm")
     if trace is not None:
-        trace("final_norm", x)
-    return attention_pooling(x, weights, trace)  # B×768, sau đó chuẩn hóa L2.
+        trace("final_norm", normalized_tokens)
+    feature_vector = attention_pooling(normalized_tokens, weights, trace)
+    return feature_vector

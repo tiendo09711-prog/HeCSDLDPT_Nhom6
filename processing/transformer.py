@@ -1,58 +1,89 @@
 """Các phép tính tensor dùng chung cho hai bộ trích đặc trưng."""
 
 import torch
-from torch.nn import functional as F
 
 
-def patch_embedding(x, weights, patch_size, trace):
-    # T = P Wᵀ + b. Tích chập stride bằng cạnh patch thực hiện phép chiếu này.
+def patch_embedding(images, weights, patch_size, trace):
+    # B×3×H×W → B×256×(3p²); patch theo hàng, phần tử theo C,H,W.
+    batch, channels, height, width = images.shape
+    patches = images.unfold(2, patch_size, patch_size).unfold(3, patch_size, patch_size)
+    patches = patches.permute(0, 2, 3, 1, 4, 5).reshape(
+        batch, (height // patch_size) * (width // patch_size), channels * patch_size**2
+    )
+    # E = P Wᵀ + b: DINO 588→384; SigLIP 768→768.
     weight = weights["patch_embed.proj.weight"]
     bias = weights["patch_embed.proj.bias"]
-    tokens = F.conv2d(x, weight, bias, stride=patch_size).flatten(2).transpose(1, 2)
+    patch_tokens = patches @ weight.reshape(weight.shape[0], -1).T + bias
     if trace is not None:
-        # Patch đi từ trái sang phải, từ trên xuống dưới, rồi trải phẳng C×H×W.
-        patches = x.unfold(2, patch_size, patch_size).unfold(3, patch_size, patch_size)
-        patches = patches.permute(0, 2, 3, 1, 4, 5).reshape(x.shape[0], 256, -1)
         trace("patches", patches)
-        trace("patch_embedding", tokens)
-    return tokens
+        trace("patch_embedding", patch_tokens)
+    return patch_tokens
 
 
-def linear(x, weights, name):
+def linear(inputs, weights, name):
     # y = x Wᵀ + b
-    return F.linear(x, weights[name + ".weight"], weights[name + ".bias"])
+    return inputs @ weights[name + ".weight"].T + weights[name + ".bias"]
 
 
-def layer_norm(x, weights, name):
+def layer_norm(inputs, weights, name):
     # Mỗi token được chuẩn hóa trên trục đặc trưng với phương sai tổng thể.
-    variance, mean = torch.var_mean(x, dim=-1, correction=0, keepdim=True)
-    normalized = (x - mean) * torch.rsqrt(variance + 1e-6)
+    mean = inputs.mean(dim=-1, keepdim=True)
+    variance = ((inputs - mean) ** 2).mean(dim=-1, keepdim=True)
+    normalized = (inputs - mean) / torch.sqrt(variance + 1e-6)
     return normalized * weights[name + ".weight"] + weights[name + ".bias"]
+
+
+def softmax(scores):
+    # Trừ cực đại để exp không tràn; chuẩn hóa trên trục key cuối cùng.
+    shifted_scores = scores - scores.max(dim=-1, keepdim=True).values
+    exp_scores = torch.exp(shifted_scores)
+    return exp_scores / exp_scores.sum(dim=-1, keepdim=True)
 
 
 def attention(q, k, v, trace=None, stage="attention"):
     # Q,K,V: B×head×token×64. A = softmax(QKᵀ / √64).
     scores = (q @ k.transpose(-2, -1)) / (q.shape[-1] ** 0.5)
-    probabilities = torch.softmax(scores, dim=-1)
+    attention_weights = softmax(scores)
     if trace is not None:
-        for name, tensor in (("q", q), ("k", k), ("v", v), ("weights", probabilities)):
+        for name, tensor in (
+            ("q", q), ("k", k), ("v", v),
+            ("scores", scores), ("weights", attention_weights),
+        ):
             trace(stage + "." + name, tensor)
-    result = probabilities @ v
+    attention_output = attention_weights @ v
     # B×head×token×64 → B×token×embedding.
-    return result.transpose(1, 2).flatten(2)
+    merged_heads = attention_output.transpose(1, 2).flatten(2)
+    if trace is not None:
+        trace(stage + ".output", merged_heads)
+    return merged_heads
 
 
-def self_attention(x, weights, name, heads, trace):
-    batch, tokens, _ = x.shape
-    qkv = linear(x, weights, name + ".qkv")
-    q, k, v = qkv.reshape(batch, tokens, 3, heads, 64).permute(2, 0, 3, 1, 4)
+def self_attention(transformer_tokens, weights, name, heads, trace):
+    batch, tokens, dimension = transformer_tokens.shape
+    # [W_Q;W_K;W_V] gộp ba phép Q=XW_Qᵀ+b_Q, K=XW_Kᵀ+b_K, V=XW_Vᵀ+b_V.
+    qkv = linear(transformer_tokens, weights, name + ".qkv")
+    if trace is not None:
+        trace("attention.qkv", qkv)
+    # B×N×3D → 3×B×h×N×64; DINO h=6, SigLIP h=12.
+    q, k, v = qkv.reshape(batch, tokens, 3, heads, dimension // heads).permute(
+        2, 0, 3, 1, 4
+    )
     return linear(attention(q, k, v, trace), weights, name + ".proj")
 
 
-def mlp(x, weights, name):
-    # GELU(x) = x Φ(x), với Φ là hàm phân phối chuẩn.
-    hidden = F.gelu(linear(x, weights, name + ".fc1"), approximate="none")
-    return linear(hidden, weights, name + ".fc2")
+def gelu(inputs):
+    # GELU chính xác = 0,5x(1 + erf(x/√2)), không dùng xấp xỉ tanh.
+    return 0.5 * inputs * (1 + torch.erf(inputs / (2**0.5)))
+
+
+def mlp(inputs, weights, name, trace=None):
+    # DINO: 384→1536→384; SigLIP (cả pooling): 768→3072→768.
+    hidden_projection = linear(inputs, weights, name + ".fc1")
+    activated_hidden = gelu(hidden_projection)
+    if trace is not None:
+        trace(name + ".fc1", hidden_projection)
+        trace(name + ".gelu", activated_hidden)
+    return linear(activated_hidden, weights, name + ".fc2")
 
 
 def transformer_shapes(dimension, patch_size):

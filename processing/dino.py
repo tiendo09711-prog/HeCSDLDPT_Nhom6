@@ -24,44 +24,69 @@ def validate_dino(weights):
     check_weights(weights, shapes)
 
 
-def add_position_and_tokens(x, weights, trace):
+def add_position_and_tokens(patch_tokens, weights, trace):
     # Chỉ patch có vị trí: lưới 37×37 → 16×16, Bicubic có khử răng cưa.
-    grid = weights["pos_embed"].reshape(1, 37, 37, 384).permute(0, 3, 1, 2)
-    grid = F.interpolate(
-        grid, size=(16, 16), mode="bicubic", align_corners=False, antialias=True
+    position_grid = weights["pos_embed"].reshape(1, 37, 37, 384).permute(0, 3, 1, 2)
+    position_grid = F.interpolate(
+        position_grid, size=(16, 16), mode="bicubic", align_corners=False, antialias=True
     )
-    position = grid.permute(0, 2, 3, 1).reshape(1, 256, 384)
-    cls = weights["cls_token"].expand(x.shape[0], -1, -1)
-    registers = weights["reg_token"].expand(x.shape[0], -1, -1)
-    tokens = torch.cat((cls, registers, x + position), dim=1)
+    position_embeddings = position_grid.permute(0, 2, 3, 1).reshape(1, 256, 384)
+    positioned_patch_tokens = patch_tokens + position_embeddings
+    cls_token = weights["cls_token"].expand(patch_tokens.shape[0], -1, -1)
+    register_tokens = weights["reg_token"].expand(patch_tokens.shape[0], -1, -1)
+    # [CLS, REG1..4, PATCH1..256]: B×261×384; CLS/register không cộng vị trí.
+    transformer_tokens = torch.cat(
+        (cls_token, register_tokens, positioned_patch_tokens), dim=1
+    )
     if trace is not None:
-        trace("position", position)
-        trace("cls_token", cls)
-        trace("register_tokens", registers)
-        trace("tokens", tokens)
-    return tokens
+        trace("position", position_embeddings)
+        trace("positioned_patches", positioned_patch_tokens)
+        trace("cls_token", cls_token)
+        trace("register_tokens", register_tokens)
+        trace("tokens", transformer_tokens)
+    return transformer_tokens
 
 
-def transformer_block(x, weights, index, trace):
+def transformer_block(transformer_tokens, weights, index, trace):
     name = f"blocks.{index}"
-    normalized = layer_norm(x, weights, name + ".norm1")
-    attended = self_attention(normalized, weights, name + ".attn", 6, trace)
-    x = x + weights[name + ".ls1.gamma"] * attended
-    normalized = layer_norm(x, weights, name + ".norm2")
-    return x + weights[name + ".ls2.gamma"] * mlp(normalized, weights, name + ".mlp")
-
-
-def dino_forward(x, weights, trace=None):
-    # B×3×224×224 → B×256×384 → B×261×384.
-    if x.ndim != 4 or x.shape[1:] != (3, 224, 224):
-        raise ValueError("DINOv2 cần tensor B×3×224×224.")
-    x = patch_embedding(x, weights, 14, trace)
-    x = add_position_and_tokens(x, weights, trace)
-    for index in range(12):
-        x = transformer_block(x, weights, index, trace if index == 0 else None)
-        if trace is not None:
-            trace(f"block_{index}", x)
-    x = layer_norm(x, weights, "norm")
+    # Pre-Norm → Attention → LayerScale → Residual thứ nhất.
+    normalized_attention_input = layer_norm(transformer_tokens, weights, name + ".norm1")
+    attention_output = self_attention(
+        normalized_attention_input, weights, name + ".attn", 6, trace
+    )
+    scaled_attention = weights[name + ".ls1.gamma"] * attention_output
+    attention_residual = transformer_tokens + scaled_attention
+    # Pre-Norm → MLP → LayerScale → Residual thứ hai.
+    normalized_mlp_input = layer_norm(attention_residual, weights, name + ".norm2")
+    mlp_output = mlp(normalized_mlp_input, weights, name + ".mlp", trace)
+    scaled_mlp = weights[name + ".ls2.gamma"] * mlp_output
+    output_tokens = attention_residual + scaled_mlp
     if trace is not None:
-        trace("final_norm", x)
-    return x[:, 0]  # B×384, sau đó encode_images chuẩn hóa L2.
+        trace("norm1", normalized_attention_input)
+        trace("scaled_attention", scaled_attention)
+        trace("residual1", attention_residual)
+        trace("norm2", normalized_mlp_input)
+        trace("mlp", mlp_output)
+        trace("scaled_mlp", scaled_mlp)
+    return output_tokens
+
+
+def dino_forward(images, weights, trace=None):
+    """B×3×224×224 → CLS B×384; extract_dino_features chuẩn hóa L2."""
+    if images.ndim != 4 or images.shape[1:] != (3, 224, 224):
+        raise ValueError("DINOv2 cần tensor B×3×224×224.")
+    # 256 patch 3×14×14=588 → phép chiếu 384 chiều.
+    patch_tokens = patch_embedding(images, weights, 14, trace)
+    transformer_tokens = add_position_and_tokens(patch_tokens, weights, trace)
+    for index in range(12):
+        transformer_tokens = transformer_block(
+            transformer_tokens, weights, index, trace if index == 0 else None
+        )
+        if trace is not None:
+            trace(f"block_{index}", transformer_tokens)
+    normalized_tokens = layer_norm(transformer_tokens, weights, "norm")
+    feature_vector = normalized_tokens[:, 0]  # Chỉ lấy CLS: B×384.
+    if trace is not None:
+        trace("final_norm", normalized_tokens)
+        trace("cls_vector", feature_vector)
+    return feature_vector

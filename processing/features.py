@@ -15,7 +15,7 @@ def prepare(data: bytes, config=CONFIG):
     if len(data) > config["max_upload_bytes"]:
         raise ValueError("Tệp vượt giới hạn 20 MiB.")
     try:
-        with Image.open(BytesIO(data)) as im:
+        with Image.open(BytesIO(data)) as im: #Nhận file ảnh đầu vào
             if im.width * im.height > config["max_pixels"]:
                 raise ValueError("Ảnh vượt giới hạn 25 triệu pixel.")
             if getattr(im, "n_frames", 1) > 1:
@@ -28,7 +28,9 @@ def prepare(data: bytes, config=CONFIG):
                     Image.new("RGBA", rgba.size, "white"), rgba
                 ).convert("RGB")
             else:
-                im = im.convert("RGB")
+                im = im.convert("RGB") #Chuyển ảnh về RGB
+
+            #Chuyển ảnh về tỉ lệ 400x300
             w, h = config["size"]
             scale = min(w / im.width, h / im.height)
             nw = max(1, round(im.width * scale))

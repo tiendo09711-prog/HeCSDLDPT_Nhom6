@@ -6,7 +6,7 @@
   "max_upload_bytes": 20971520,
   "max_pixels": 25000000,
   "source_manifest": "Ma_nguon/data/source_manifest.json",
-  "version": "flower-tensor-inference-20261210",
+  "version": "flower-explicit-math-20261210",
   "family": "visual",
   "default_mode": "E1",
   "visual": {
@@ -89,16 +89,6 @@
     "component_names": [
       "Đặc trưng thị giác tự giám sát",
       "Đặc trưng thị giác học từ ảnh và văn bản"
-    ],
-    "descriptor_reuse": {
-      "original": {
-        "path": "Ma_nguon/data/tensor-reuse-original.json",
-        "sha256": "32ee6926a8e176beabb45419e3704e8e0b78663e970861279cd1db27b576c8a8"
-      },
-      "segmented": {
-        "path": "Ma_nguon/data/tensor-reuse-segmented.json",
-        "sha256": "9e1284993af5dc335f736fcb2cc82c3d9acbc065561e9ac6159ed33b564fcc53"
-      }
-    }
+    ]
   }
 }

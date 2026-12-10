@@ -19,10 +19,13 @@ def extractor_signature(folder=BASE):
         "visual_features.py": [
             "unit_rows",
             "verify_encoder_file",
-            "encoder",
+            "load_dino_weights",
+            "load_siglip_weights",
             "image_views",
             "views",
-            "encode_images",
+            "prepare_image_batch",
+            "extract_dino_features",
+            "extract_siglip_features",
             "extract_visual",
         ],
     }

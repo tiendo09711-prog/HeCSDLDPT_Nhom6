@@ -22,6 +22,22 @@ DATA = BASE / "data"
 ARTIFACTS = BASE / "artifacts"
 MANIFEST = ROOT / CONFIG["source_manifest"]
 
+# Phiên ảnh gốc được xác định từ dataset_snapshot trong bản xuất CSDL.
+# Hash cấu hình và mã xử lý được tính từ bản mã nguồn mới đã cung cấp.
+ACTIVE = {'snapshot_id': 's_11560821c69a6616',
+ 'pipeline_id': 'p_85d52c5dbaae38cf',
+ 'eligible_count': 1041,
+ 'config_sha256': '67fd94e851060a9222b7921c3e747cb0017b71c143985044edb31456f78937c5',
+ 'processing_hashes': {'processing/features.py': '24b1221f93e3fdf1f55c5bbdcb9d73122cccafa3af8b9db9b49dabc24a311d06',
+                       'processing/visual_features.py': '245b913670e45af5f456e30ca4b3c324774f23a35c981085f34c05201697aea4',
+                       'processing/dino.py': 'cdb8471ffdc54475605919b8e19ef5f8250006485cced887b2c2f5ca2b4da8fe',
+                       'processing/siglip.py': '8c2a5e3da38174cf9bc87876806310c5291d37a65165a9fb8310f270f23a4960',
+                       'processing/transformer.py': '8cca330291b1845ffe01f01f10cb1a694cafb89d6f35c7e0bfb445d328e7862f',
+                       'processing/background_removal.py': '48ffaf86235c1073dd13e23295dbc49926bbbad7105865a20226698c90fd72f4',
+                       'processing/profiles.py': '3ed9f31965e7157f0a90f38c2987474b2218a7eb4443858e79675e3cab633fc8',
+                       'search/retrieval.py': '4f34a353bafc95fa93613f090880b1e75a02dfb1157059caf9753b7a4ff68c12'}}
+
+
 
 def json_default(value):
     # Chuyển thời gian MySQL sang JSON theo UTC.
@@ -137,58 +153,55 @@ def decode_vector(row):
 
 
 def ingest(profile="original", progress=None):
-    # Điểm vào nhập kho, chuyển việc xây snapshot sang visual_store.
-    from storage.visual_store import ingest_visual
-
-    return ingest_visual(profile=profile, progress=progress)
+    raise ValueError("Bản tinh giản chỉ tìm kiếm trên kho có sẵn; không nhập phiên mới.")
 
 
 def load_gallery(
     snapshot_id=None, settings=None, allow_historical=False, profile="original"
 ):
-    """Chọn snapshot đúng cấu hình; không trộn vectơ gốc với vectơ đã tách nền."""
+    """Chỉ đọc phiên ảnh gốc đã được kiểm chứng khi tinh giản CSDL."""
     from processing.profiles import config_for_profile
 
-    expected_config = config_for_profile(profile)
+    if profile != "original":
+        raise ValueError("Chỉ hỗ trợ ảnh gốc.")
+    if snapshot_id is not None and snapshot_id != ACTIVE["snapshot_id"]:
+        raise ValueError("Chỉ hỗ trợ phiên ảnh gốc đã ghim.")
+    config = config_for_profile("original")
+    if digest(dumps(config).encode()) != ACTIVE["config_sha256"]:
+        raise ValueError("Cấu hình tạo vectơ đã thay đổi.")
+    # Kiểm riêng mã trích đặc trưng và truy hồi: bỏ phụ thuộc mã băm toàn bộ CSDL.
+    for name, expected in ACTIVE["processing_hashes"].items():
+        actual = digest((BASE / name).read_bytes().replace(b"\r\n", b"\n").strip(b"\n"))
+        if actual != expected:
+            raise ValueError("Mã xử lý đã thay đổi: " + name)
+    # pipeline_version đã bị xóa, bản xuất mẫu không chứa metadata phiên này.
+    # Ghi nhận phiên thư viện và mã chạy hiện tại, không giả định đó là bản lịch sử.
+    versions = libraries()
+    scaler = dict(
+        method="unit_L2_cosine_two_encoders_two_views",
+        required_features=list(VISUAL_DIMENSIONS),
+    )
+    for model in config["visual"]["models"]:
+        verify_encoder_file(model)
     started = perf_counter()
     with connect(settings) as c:
         s = c.execute(
-            "SELECT * FROM dataset_snapshot "
-            + (
-                "WHERE snapshot_id=%s"
-                if snapshot_id
-                else "WHERE pipeline_id IN (SELECT pipeline_id FROM pipeline_version WHERE config_sha256=%s AND code_sha256=%s) ORDER BY created_at DESC,snapshot_id DESC LIMIT 1"
-            ),
-            (
-                (snapshot_id,)
-                if snapshot_id
-                else (digest(dumps(expected_config).encode()), code_hash())
-            ),
+            "SELECT * FROM dataset_snapshot WHERE snapshot_id=%s AND pipeline_id=%s",
+            (ACTIVE["snapshot_id"], ACTIVE["pipeline_id"]),
         ).fetchone()
         if s is None or not s["status"].startswith("ready_technical"):
-            raise ValueError(
-                f"Chưa có kho phù hợp. Chạy: cli.py ingest --profile {profile}"
-            )
-        pipe = c.execute(
-            "SELECT * FROM pipeline_version WHERE pipeline_id=%s", (s["pipeline_id"],)
-        ).fetchone()
-        if not allow_historical and pipe["code_sha256"] != code_hash():
-            raise ValueError("Mã xử lý đã đổi; cần nhập kho phiên mới trước truy vấn.")
-        config = json.loads(pipe["config_json"])
-        if not allow_historical:
-            if (
-                config != expected_config
-                or digest(dumps(config).encode()) != pipe["config_sha256"]
-            ):
-                raise ValueError("Cấu hình khác phiên CSDL.")
-            recorded = json.loads(pipe["library_versions_json"])
-            for name in (*ENCODER_LIBRARIES, "opencv-python-headless"):
-                if importlib.metadata.version(name) != recorded.get(name):
-                    raise ValueError("Phiên thư viện đã đổi: " + name)
-            if sys.version.split()[0] != recorded.get("Python"):
-                raise ValueError("Phiên Python đã đổi.")
-            for model in config["visual"]["models"]:
-                verify_encoder_file(model)
+            raise ValueError("Không tìm thấy phiên ảnh gốc đã ghim.")
+        if s["eligible_count"] != ACTIVE["eligible_count"]:
+            raise ValueError("Số ảnh phiên gốc đã thay đổi.")
+        # Giữ cấu trúc kết quả mà search() đang dùng, không cần bảng pipeline_version.
+        pipe = dict(
+            pipeline_id=ACTIVE["pipeline_id"],
+            config_sha256=ACTIVE["config_sha256"],
+            code_sha256=code_hash(),
+            library_versions_json=dumps(versions),
+            scaler_json=dumps(scaler),
+            historical_metadata_verified=False,
+        )
         rows = c.execute(
             "SELECT i.image_id,i.label_id,i.relative_path,i.sha256,i.width,i.height,i.format,i.qa_status,i.source_status,i.duplicate_group_id,l.folder_name FROM snapshot_member sm JOIN image_asset i USING(image_id) JOIN flower_label l USING(label_id) WHERE sm.snapshot_id=%s ORDER BY i.image_id",
             (s["snapshot_id"],),
@@ -202,34 +215,12 @@ def load_gallery(
         ):
             if row["kind"] in VISUAL_DIMENSIONS:
                 vectors[row["image_id"]][row["kind"]] = decode_vector(row)
-            elif not allow_historical:
+            else:
                 raise ValueError(
                     "Phiên hiện tại chứa đặc trưng ngoài phương pháp duy nhất."
                 )
         if any(set(v) != set(VISUAL_DIMENSIONS) for v in vectors.values()):
             raise ValueError("Thiếu một trong bốn vectơ thị giác.")
-        if not allow_historical:
-            removal = config["visual"].get("background_removal", {})
-            if removal.get("gallery_revision"):
-                stored = c.execute(
-                    "SELECT p.image_id,p.source_sha256,i.sha256 FROM image_preprocessing p JOIN image_asset i USING(image_id) WHERE p.pipeline_id=%s",
-                    (pipe["pipeline_id"],),
-                ).fetchall()
-                if {r["image_id"] for r in stored} != set(vectors) or any(
-                    r["source_sha256"] != r["sha256"] for r in stored
-                ):
-                    raise ValueError(
-                        "Thiếu ảnh tách nền hoặc ảnh gốc không khớp phiên vectơ."
-                    )
-            if removal.get("enabled", False):
-                from processing.background_removal import verify_model
-
-                verify_model(expected_sha256=removal["sha256"], model=removal["model"])
-                for name in ("rembg", "onnxruntime"):
-                    if importlib.metadata.version(name) != recorded.get(name):
-                        raise ValueError(
-                            "Phiên thư viện tách nền đã đổi; cần nhập kho lại."
-                        )
     return dict(
         snapshot=dict(s),
         pipeline=dict(pipe),
@@ -243,60 +234,15 @@ def load_gallery(
 
 
 def save_query(data, rgb, alpha_mask, trace, folder):
-    # Ghi lịch sử bằng một giao dịch MySQL rồi xuất minh chứng ra tệp.
+    # Không lưu lịch sử MySQL; giữ nguyên việc xuất minh chứng ra tệp.
     from io import BytesIO
     from PIL import Image
 
-    qid = trace["query_id"]
-    sha = trace["query_sha256"]
-    hits = trace["results"]
-    weights = trace["weights"]
-    excluded = trace["excluded_ids"]
-    timings = trace["timings_ms"]
     preview = BytesIO()
     Image.fromarray(rgb).save(preview, format="PNG")
     mask = BytesIO()
     # Nhánh gốc lưu vùng hợp lệ; U²-Net lưu alpha tiền cảnh dự đoán thực tế.
     Image.fromarray(alpha_mask).save(mask, format="PNG")
-    with connect() as c:
-        c.execute(
-            "INSERT INTO query_run VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-            (
-                qid,
-                trace["snapshot_id"],
-                trace["pipeline_id"],
-                sha,
-                rel(folder / "original.bin"),
-                "E1",
-                dumps(weights),
-                trace["trace_path"],
-                trace["candidate_count"],
-                dumps(excluded),
-                dumps(timings),
-                sql_time(),
-                data,
-                preview.getvalue(),
-                mask.getvalue(),
-                dumps(trace),
-            ),
-        )
-        c.executemany(
-            "INSERT INTO query_hit VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-            [
-                (
-                    qid,
-                    h["rank"],
-                    h["image_id"],
-                    None,
-                    None,
-                    None,
-                    h["distance_total"],
-                    h["similarity"],
-                    trace["snapshot_id"],
-                )
-                for h in hits
-            ],
-        )
     try:
         folder.mkdir(parents=True, exist_ok=False)
         for name, blob in [
@@ -307,7 +253,7 @@ def save_query(data, rgb, alpha_mask, trace, folder):
             (folder / name).write_bytes(blob)
         (folder / "trace.json").write_text(dumps(trace), encoding="utf-8")
     except OSError:
-        trace["export_warning"] = "Đã lưu trong MySQL; không ghi được bản xuất tệp."
+        trace["export_warning"] = "Không ghi được bản xuất tệp."
 
 
 def inspect():

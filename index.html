@@ -608,19 +608,6 @@
             </div>
           </div>
           <div class="search-action">
-            <label class="field-label" for="preprocessingProfile"
-              >Xử lý ảnh</label
-            >
-            <select
-              id="preprocessingProfile"
-              aria-describedby="preprocessingHint"
-            >
-              <option value="original">Ảnh gốc</option>
-              <option value="segmented" disabled>Tách nền (thử nghiệm)</option>
-            </select>
-            <p id="preprocessingHint" class="action-note">
-              Giữ toàn ảnh và khung giữa như hiện tại.
-            </p>
             <button id="search" class="primary-button" type="button" disabled>
               <svg id="searchIcon" viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="10.5" cy="10.5" r="6.5" />
@@ -743,33 +730,9 @@
         }
       }
 
-      fetch("/api/status")
-        .then(async (response) => {
-          const status = await response.json();
-          if (!response.ok || status.error)
-            throw new Error(status.error || "Chưa kết nối được kho ảnh.");
-          for (const profile of status.preprocessing_profiles || []) {
-            const option = by("preprocessingProfile").querySelector(
-              `option[value="${profile.id}"]`,
-            );
-            if (option) option.disabled = !profile.available;
-          }
-        })
-        .catch((error) => {
-          message(error.message || "Chưa kết nối được dịch vụ local.", "error");
-        });
-
       by("file").addEventListener("change", () =>
         chooseFile(by("file").files[0]),
       );
-      // Chọn tiền xử lý đồng thời chọn đúng kho vectơ; không dùng lẫn hai phiên.
-      by("preprocessingProfile").addEventListener("change", () => {
-        clearResults();
-        by("preprocessingHint").textContent =
-          by("preprocessingProfile").value === "segmented"
-            ? "Thử nghiệm tách nền; kiểm tra nội bộ cho kết quả tìm kiếm thấp hơn chế độ Ảnh gốc."
-            : "Giữ toàn ảnh và khung giữa như hiện tại.";
-      });
       by("clearFile").addEventListener("click", () => {
         if (!busy) {
           ++selection;
@@ -805,7 +768,7 @@
           : "Tìm 5 ảnh tương đồng";
         by("searchSpinner").hidden = !value;
         by("searchIcon").hidden = value;
-        for (const id of ["file", "clearFile", "preprocessingProfile"])
+        for (const id of ["file", "clearFile"])
           by(id).disabled = value;
         by("dropzone").classList.toggle("is-busy", value);
       }
@@ -821,7 +784,7 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               image_base64: encoded,
-              preprocessing_profile: by("preprocessingProfile").value,
+              preprocessing_profile: "original",
             }),
           });
           const result = await response.json();

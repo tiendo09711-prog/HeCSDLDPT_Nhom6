@@ -6,14 +6,14 @@ from uuid import uuid4
 import json
 import csv
 import numpy as np
-from visual_features import unit_rows
+from processing.visual_features import unit_rows
 
 
 def evaluate_visual(gallery):
     # Tái tính khoảng cách trên vectơ kho và lưu giao thức, kết quả từng ảnh cùng tổng hợp.
-    from database import ARTIFACTS, dumps, rel
-    from evaluate import metric_rows, summarize
-    from visual_retrieval import validate_weights
+    from storage.database import ARTIFACTS, dumps, rel
+    from evaluation.evaluate import metric_rows, summarize
+    from search.visual_retrieval import validate_weights
 
     g = gallery
     rows = g["rows"]

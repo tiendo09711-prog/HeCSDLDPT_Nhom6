@@ -3,7 +3,7 @@
 from collections import defaultdict
 import json
 import numpy as np
-from retrieval import rank5
+from search.retrieval import rank5
 
 
 def metric_rows(ids, labels, groups, distances, protocol):
@@ -90,8 +90,8 @@ def summarize(rows):
 
 def evaluate(profile="original"):
     # Đánh giá nội bộ trên snapshot của cấu hình đã chọn; không phải tập ảnh mới độc lập.
-    from database import load_gallery
-    from visual_evaluate import evaluate_visual
+    from storage.database import load_gallery
+    from evaluation.visual_evaluate import evaluate_visual
 
     return evaluate_visual(load_gallery(profile=profile))
 

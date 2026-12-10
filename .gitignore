@@ -13,3 +13,4 @@ backups/
 /models/**/*.safetensors
 /models/**/*.onnx
 /models/**/*.download
+/models/**/*.pt

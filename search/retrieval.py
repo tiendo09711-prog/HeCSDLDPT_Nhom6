@@ -1,7 +1,7 @@
 """One visual method; exact top five, content-only distances."""
 
 import numpy as np
-from database import load_gallery
+from storage.database import load_gallery
 
 
 def rank5(ids, distance):
@@ -19,7 +19,7 @@ def search(
     data, mode=None, gallery=None, exclude_self=True, exclude_group=True, persist=True
 ):
     # Giữ API E1 hiện tại và chuyển truy vấn tới phương pháp thị giác kết hợp.
-    from visual_retrieval import search_visual
+    from search.visual_retrieval import search_visual
 
     if mode not in (None, "E1"):
         raise ValueError("Hệ thống chỉ dùng phương pháp đặc trưng thị giác kết hợp.")

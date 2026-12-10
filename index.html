@@ -41,13 +41,11 @@
       }
       button,
       a,
-      input,
-      summary {
+      input {
         -webkit-tap-highlight-color: transparent;
       }
       button:focus-visible,
-      a:focus-visible,
-      summary:focus-visible {
+      a:focus-visible {
         outline: 3px solid #8bb59b;
         outline-offset: 4px;
       }
@@ -69,91 +67,6 @@
         margin: 0 auto;
         padding: 32px 28px 44px;
       }
-      .brand {
-        display: flex;
-        align-items: center;
-        gap: 11px;
-        margin-bottom: 22px;
-        font-size: 12px;
-        font-weight: 650;
-        letter-spacing: 0.07em;
-        text-transform: uppercase;
-        color: #58705f;
-      }
-      .brand-mark {
-        display: grid;
-        place-items: center;
-        width: 38px;
-        height: 38px;
-        border: 1px solid #d9e6dc;
-        border-radius: 12px;
-        background: #eaf2eb;
-        color: var(--green);
-      }
-      .brand-mark svg {
-        width: 25px;
-        height: 25px;
-      }
-      h1 {
-        margin: 0;
-        font-size: 32px;
-        font-weight: 700;
-        line-height: 1.25;
-        letter-spacing: -0.8px;
-      }
-      .lead {
-        margin: 10px 0 24px;
-        color: var(--muted);
-        font-size: 15px;
-      }
-      .catalog-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 14px;
-        padding: 14px 0;
-        border-top: 1px solid var(--border);
-        border-bottom: 1px solid var(--border);
-        font-size: 13px;
-        color: var(--muted);
-      }
-      .catalog-stats {
-        display: flex;
-        align-items: center;
-        gap: 22px;
-        flex-wrap: wrap;
-      }
-      .catalog-stat {
-        white-space: nowrap;
-      }
-      .catalog-stat strong {
-        font-size: 15px;
-        font-weight: 650;
-        color: var(--ink);
-        margin-right: 5px;
-      }
-      .connection {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        white-space: nowrap;
-        font-size: 12px;
-        font-weight: 600;
-        color: #467055;
-      }
-      .connection::before {
-        content: "";
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: #5b966a;
-        box-shadow: 0 0 0 3px #e5eee5;
-      }
-      .catalog-note {
-        font-size: 12px;
-        color: #778178;
-        margin: 9px 0 20px;
-      }
       .panel {
         border: 1px solid var(--border);
         background: var(--surface);
@@ -168,27 +81,11 @@
         padding: 20px 24px;
         border-bottom: 1px solid #edf0eb;
       }
-      .panel-heading h2 {
+      .panel-heading h1 {
         margin: 0;
         font-size: 17px;
         font-weight: 650;
         letter-spacing: -0.2px;
-      }
-      .small-tag {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        background: var(--soft);
-        border: 1px solid #e0e9e0;
-        color: #60725f;
-        border-radius: 6px;
-        padding: 3px 8px;
-        font-size: 11px;
-        white-space: nowrap;
-      }
-      .small-tag svg {
-        width: 13px;
-        height: 13px;
       }
       .workspace-body {
         display: flex;
@@ -568,178 +465,6 @@
         border-radius: 8px;
         background: #91b18a;
       }
-      .explanation {
-        margin-top: 22px;
-      }
-      .explanation > summary {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        list-style: none;
-        cursor: pointer;
-        padding: 18px 22px;
-        font-weight: 600;
-        font-size: 14px;
-      }
-      summary::-webkit-details-marker {
-        display: none;
-      }
-      .explanation > summary > svg:first-child {
-        width: 18px;
-        height: 18px;
-        color: #728b6d;
-      }
-      .summary-hint {
-        font-weight: 400;
-        color: #8a9484;
-        font-size: 12px;
-        margin-left: auto;
-      }
-      .summary-chevron {
-        width: 16px;
-        height: 16px;
-        color: #83917c;
-        transition: transform 0.15s;
-      }
-      .explanation[open] .summary-chevron {
-        transform: rotate(180deg);
-      }
-      .explanation[open] > summary {
-        border-bottom: 1px solid #edf1e8;
-      }
-      .explanation-body {
-        padding: 20px 22px 22px;
-      }
-      .explanation-intro {
-        font-size: 13px;
-        color: var(--muted);
-        margin: 0 0 16px;
-      }
-      .query-reference {
-        font-size: 11px;
-        color: #8b9585;
-        margin: 0 0 18px;
-        overflow-wrap: anywhere;
-      }
-      .two {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-        gap: 18px;
-        margin: 0 0 14px;
-      }
-      .two figure {
-        margin: 0;
-        min-width: 0;
-        padding: 12px;
-        border: 1px solid #e6ede2;
-        border-radius: 10px;
-        background: #fbfcf9;
-      }
-      .two figcaption {
-        font-size: 12px;
-        font-weight: 600;
-        color: #697c60;
-        margin-bottom: 10px;
-      }
-      .two img {
-        display: block;
-        width: 100%;
-        height: 200px;
-        object-fit: contain;
-        border-radius: 5px;
-      }
-      #qa {
-        font-size: 12px;
-        color: #7f8b76;
-        margin: 10px 0 18px;
-      }
-      .table-wrap {
-        overflow-x: auto;
-        border: 1px solid #e3ebdf;
-        border-radius: 9px;
-      }
-      table {
-        border-collapse: collapse;
-        width: 100%;
-        font-size: 12px;
-        min-width: 610px;
-        font-variant-numeric: tabular-nums;
-      }
-      th,
-      td {
-        padding: 10px 13px;
-        text-align: left;
-        border-bottom: 1px solid #edf1e8;
-        white-space: nowrap;
-      }
-      th {
-        font-size: 11px;
-        color: #6c7c62;
-        font-weight: 600;
-        background: #f6f9f2;
-      }
-      tbody tr:last-child td {
-        border-bottom: 0;
-      }
-      .calculation {
-        font-size: 12px;
-        color: #51684b;
-        background: #f1f6ec;
-        border: 1px solid #e4ecdc;
-        border-radius: 8px;
-        padding: 12px;
-        margin: 14px 0;
-        overflow-wrap: anywhere;
-        font-variant-numeric: tabular-nums;
-      }
-      .trace-link {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        color: #3d704b;
-        font-size: 12px;
-        font-weight: 600;
-        text-decoration: none;
-      }
-      .trace-link:hover {
-        text-decoration: underline;
-      }
-      .trace-link svg {
-        width: 15px;
-        height: 15px;
-      }
-      .raw-details {
-        margin-top: 19px;
-        border-top: 1px solid #edf1e8;
-        padding-top: 14px;
-      }
-      .raw-details summary {
-        font-size: 12px;
-        color: #7a8c70;
-        cursor: pointer;
-        list-style: revert;
-      }
-      pre {
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        max-height: 360px;
-        overflow: auto;
-        background: #f5f8f0;
-        color: #59684e;
-        font-size: 11px;
-        line-height: 1.7;
-        border-radius: 8px;
-        padding: 14px;
-        margin: 12px 0 0;
-      }
-      .page-footer {
-        display: flex;
-        justify-content: space-between;
-        gap: 10px;
-        margin-top: 25px;
-        font-size: 11px;
-        color: #9aa291;
-      }
       @keyframes spin {
         to {
           transform: rotate(360deg);
@@ -752,57 +477,15 @@
         .workspace-body {
           gap: 24px;
         }
-        .catalog-stats {
-          gap: 15px;
-        }
-        .summary-hint {
-          display: none;
-        }
       }
       @media (max-width: 640px) {
         main {
           padding: 22px 16px 30px;
         }
-        .brand {
-          font-size: 10px;
-          letter-spacing: 0.045em;
-          margin-bottom: 18px;
-          gap: 9px;
-        }
-        .brand-mark {
-          width: 32px;
-          height: 32px;
-          border-radius: 10px;
-        }
-        h1 {
-          font-size: 27px;
-          letter-spacing: -0.6px;
-        }
-        .lead {
-          font-size: 14px;
-          margin-bottom: 20px;
-        }
-        .catalog-bar {
-          align-items: flex-start;
-          flex-direction: column;
-          gap: 10px;
-          padding: 12px 0;
-        }
-        .catalog-stats {
-          gap: 6px 18px;
-          font-size: 11px;
-        }
-        .catalog-stat strong {
-          font-size: 13px;
-          margin-right: 3px;
-        }
-        .catalog-note {
-          font-size: 11px;
-        }
         .panel-heading {
           padding: 17px 18px;
         }
-        .panel-heading h2 {
+        .panel-heading h1 {
           font-size: 15px;
         }
         .workspace-body {
@@ -847,25 +530,6 @@
         .result-badge {
           font-size: 10px;
         }
-        .two {
-          grid-template-columns: 1fr;
-        }
-        .two img {
-          height: 190px;
-        }
-        .explanation > summary {
-          padding: 16px;
-        }
-        .explanation-body {
-          padding: 16px;
-        }
-        .page-footer {
-          flex-direction: column;
-          gap: 3px;
-        }
-        .small-tag {
-          font-size: 10px;
-        }
         .upload-formats {
           font-size: 10px;
         }
@@ -883,40 +547,9 @@
   </head>
   <body>
     <main>
-      <header>
-        <div class="brand">
-          <span class="brand-mark" aria-hidden="true"
-            ><svg viewBox="0 0 24 24">
-              <path d="M12 9c-1-2-4-2-4-5a4 4 0 0 1 8 0c0 3-3 3-4 5Z" />
-              <path
-                d="M9 12c-2 1-5 0-6-2a4 4 0 0 1 4-6M15 12c2 1 5 0 6-2a4 4 0 0 0-4-6M9 13c-2 0-4 1-4 3a4 4 0 0 0 7 2 4 4 0 0 0 7-2c0-2-2-3-4-3M12 18v4"
-              />
-              <circle cx="12" cy="11" r="3" /></svg
-          ></span>
-          <span>Hệ cơ sở dữ liệu đa phương tiện · Demo local</span>
-        </div>
-        <h1>Tìm ảnh bông hoa theo nội dung</h1>
-        <p class="lead">
-          Bắt đầu từ một ảnh hoa, tìm 5 ảnh gần nhất theo đặc trưng nội dung.
-        </p>
-        <div id="status" class="catalog-bar" role="status" aria-live="polite">
-          Đang kết nối kho ảnh…
-        </div>
-        <p class="catalog-note">
-          Kho chạy thử; điều kiện nội dung của toàn bộ ảnh chưa được nghiệm thu
-          đầy đủ.
-        </p>
-      </header>
-
       <section class="panel" aria-labelledby="workspaceTitle">
         <div class="panel-heading">
-          <h2 id="workspaceTitle">Tìm ảnh tương đồng</h2>
-          <span class="small-tag"
-            ><svg viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="4" y="5" width="16" height="12" rx="2" />
-              <path d="M9 21h6M12 17v4" /></svg
-            >Xử lý local</span
-          >
+          <h1 id="workspaceTitle">Tìm ảnh tương đồng</h1>
         </div>
         <div class="workspace-body">
           <div class="upload-column">
@@ -1020,79 +653,10 @@
         </div>
         <p id="runInfo" class="status"></p>
         <div id="hits" class="results"></div>
-        <details class="panel explanation">
-          <summary>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 11v6M12 7h.01" /></svg
-            >Giải thích kết quả<span class="summary-hint"
-              >Đặc trưng và cách tính điểm</span
-            ><svg
-              class="summary-chevron"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </summary>
-          <div class="explanation-body">
-            <p class="explanation-intro">
-              Điểm tương đồng S = 1 − D, không phải xác suất cùng loài. Nhãn chỉ
-              để đối chiếu, không tham gia tính điểm.
-            </p>
-            <p class="query-reference" id="queryReference"></p>
-            <div class="two">
-              <figure>
-                <figcaption>Ảnh đưa vào trích đặc trưng</figcaption>
-                <img id="normalized" alt="Ảnh truy vấn sau xử lý" />
-              </figure>
-              <figure id="maskFigure" hidden>
-                <figcaption>
-                  Mặt nạ tiền cảnh dự đoán (trắng: giữ, đen: bỏ)
-                </figcaption>
-                <img id="foregroundMask" alt="Mặt nạ tiền cảnh U²-Net" />
-              </figure>
-            </div>
-            <p id="qa"></p>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Hạng</th>
-                    <th scope="col">d tự giám sát</th>
-                    <th scope="col">d học từ ảnh và văn bản</th>
-                    <th scope="col">D</th>
-                    <th scope="col">S</th>
-                  </tr>
-                </thead>
-                <tbody id="numbers"></tbody>
-              </table>
-            </div>
-            <div id="calculation" class="calculation"></div>
-            <details class="raw-details">
-              <summary>Các bước tính cho kết quả đầu tiên</summary>
-              <div id="manual"></div>
-            </details>
-            <a id="traceLink" class="trace-link" download
-              ><svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4" /></svg
-              >Đọc trace đầy đủ của lượt này</a
-            >
-            <details class="raw-details">
-              <summary>Vectơ đặc trưng và thời gian xử lý</summary>
-              <pre id="vectors"></pre>
-            </details>
-          </div>
-        </details>
       </section>
-      <footer class="page-footer">
-        <span>Đề tài: Xây dựng hệ CSDL lưu trữ và tìm kiếm ảnh bông hoa</span
-        ><span>Ảnh truy vấn không tự được thêm vào kho.</span>
-      </footer>
     </main>
     <script>
       const by = (id) => document.getElementById(id);
-      const num = (x) => (x == null ? "Không áp dụng" : x.toFixed(6));
       const count = (x) => Number(x).toLocaleString("vi-VN");
       let encoded = "",
         busy = false,
@@ -1107,7 +671,6 @@
       function clearResults() {
         by("output").hidden = true;
         by("hits").replaceChildren();
-        by("numbers").replaceChildren();
       }
 
       function resetSelection(clearInput = true) {
@@ -1191,28 +754,9 @@
             );
             if (option) option.disabled = !profile.available;
           }
-          const stats = document.createElement("div");
-          stats.className = "catalog-stats";
-          for (const [value, label] of [
-            [status.images, "ảnh trong kho"],
-            [status.labels, "nhãn thư mục"],
-            [status.images * 4, "vectơ đặc trưng"],
-          ]) {
-            const item = document.createElement("span");
-            item.className = "catalog-stat";
-            const number = document.createElement("strong");
-            number.textContent = count(value);
-            item.append(number, document.createTextNode(label));
-            stats.append(item);
-          }
-          const connection = document.createElement("span");
-          connection.className = "connection";
-          connection.textContent = "MySQL " + status.mysql_version;
-          by("status").replaceChildren(stats, connection);
         })
         .catch((error) => {
-          by("status").textContent =
-            error.message || "Chưa kết nối được dịch vụ local.";
+          message(error.message || "Chưa kết nối được dịch vụ local.", "error");
         });
 
       by("file").addEventListener("change", () =>
@@ -1323,86 +867,10 @@
             body.append(title, scoreRow, bar);
             card.append(frame, body);
             by("hits").append(card);
-            const tr = document.createElement("tr");
-            const parts = [hit.d_dino, hit.d_siglip];
-            for (const value of [
-              hit.rank,
-              ...parts.map(num),
-              num(hit.distance_total),
-              num(hit.similarity),
-            ]) {
-              const td = document.createElement("td");
-              td.textContent = value;
-              tr.append(td);
-            }
-            by("numbers").append(tr);
           }
-          by("normalized").src = `/query/${result.query_id}/query.png`;
-          const segmentation = result.background_removal;
-          by("maskFigure").hidden = !segmentation?.enabled;
-          if (segmentation?.enabled)
-            by("foregroundMask").src = `/query/${result.query_id}/mask.png`;
-          by("qa").textContent = segmentation?.enabled
-            ? segmentation.accepted
-              ? "Đã dùng mặt nạ U²-Net để thay nền bằng màu trắng. Mô hình tìm tiền cảnh nói chung, có thể giữ cả lá và thân."
-              : segmentation.fallback_reason
-            : result.query_region?.accepted
-              ? "So sánh cả ảnh gốc và vùng chủ thể ước lượng trên nền trắng."
-              : "So sánh ảnh gốc và khung nhìn giữa ảnh.";
-          by("queryReference").textContent =
-            "Đặc trưng thị giác kết hợp · Mã truy vấn: " + result.query_id;
-          const first = result.results[0];
-          by("calculation").textContent =
-            `Kết quả 1: D = ${first.weighted_terms.map(num).join(" + ")} = ${num(first.distance_total)}; S = 1 − D = ${num(first.similarity)}.`;
-          by("manual").replaceChildren();
-          const precise = (x) => Number(x).toFixed(10);
-          for (const [key, model] of Object.entries(
-            result.manual_calculation.models,
-          )) {
-            const title = document.createElement("p");
-            title.textContent =
-              (key === "dino"
-                ? "Đặc trưng thị giác tự giám sát"
-                : "Đặc trưng thị giác học từ ảnh và văn bản") +
-              ` (${model.dimension} chiều; ${model.query_view} → ${model.gallery_view})`;
-            const terms = document.createElement("pre");
-            terms.textContent =
-              model.first_terms
-                .map(
-                  (t) =>
-                    `${t.index}: ${precise(t.query)} × ${precise(t.gallery)} = ${precise(t.product)}`,
-                )
-                .join("\n") +
-              `\nTổng các tích còn lại = ${precise(model.remaining_sum)}\nTổng đủ ${model.dimension} chiều = ${precise(model.dot_product)}\nKhoảng cách = (1 − cos) / 2 = ${precise((1 - Math.min(1, Math.max(-1, model.dot_product))) / 2)}`;
-            const blocks = document.createElement("pre");
-            blocks.textContent =
-              "Tổng tích theo nhóm tọa độ:\n" +
-              model.blocks
-                .map((b) => `${b.start}–${b.end}: ${precise(b.sum)}`)
-                .join("\n");
-            by("manual").append(title, terms, blocks);
-          }
-          by("vectors").textContent = JSON.stringify(
-            {
-              manual_calculation: result.manual_calculation,
-              background_removal: result.background_removal,
-              vectors: result.vectors,
-              query_region: result.query_region,
-              query_region_vectors: result.query_region_vectors,
-              scaler: result.scaler,
-              component_names: result.component_names,
-              weights: result.weights,
-              source_pages: result.source_pages,
-              timings_ms: result.timings_ms,
-            },
-            null,
-            2,
-          );
-          by("traceLink").href = `/query/${result.query_id}/trace.json`;
           by("output").hidden = false;
           message(
-            result.fallback_reason ||
-              "Đã tìm được 5 ảnh. Bạn có thể mở phần giải thích để xem cách tính điểm.",
+            result.fallback_reason || "Đã tìm được 5 ảnh tương đồng.",
             result.fallback_reason ? "notice" : "success",
           );
           by("output").scrollIntoView({

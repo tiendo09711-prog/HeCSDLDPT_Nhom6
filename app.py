@@ -12,10 +12,10 @@ import re
 import socket
 import logging
 from pymysql import MySQLError
-from database import BASE, connect, load_gallery, dumps, digest
-from mysql_store import server_identity
-from retrieval import search
-from profiles import PROFILE_NAMES
+from storage.database import BASE, connect, load_gallery, dumps, digest
+from storage.mysql_store import server_identity
+from search.retrieval import search
+from processing.profiles import PROFILE_NAMES
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -94,6 +94,30 @@ class Handler(BaseHTTPRequestHandler):
                 if digest(r["image_blob"]) != r["sha256"]:
                     raise ValueError("Ảnh trong CSDL sai hash.")
                 return self.send(r["image_blob"], typ="image/png")
+            processed = re.fullmatch(
+                "/processed/(im_[0-9a-f]{12})/(foreground.png|mask.png)", path
+            )
+            if processed:
+                gallery = self.galleries.get("segmented")
+                if gallery is None:
+                    raise ValueError("Chưa có phiên ảnh tách nền.")
+                column, checksum = (
+                    ("foreground_blob", "foreground_sha256")
+                    if processed[2] == "foreground.png"
+                    else ("mask_blob", "mask_sha256")
+                )
+                with connect() as c:
+                    record = c.execute(
+                        "SELECT "
+                        + column
+                        + " AS content,"
+                        + checksum
+                        + " AS sha256 FROM image_preprocessing WHERE image_id=%s AND pipeline_id=%s",
+                        (processed[1], gallery["pipeline"]["pipeline_id"]),
+                    ).fetchone()
+                if record is None or digest(record["content"]) != record["sha256"]:
+                    raise ValueError("Ảnh xử lý thiếu hoặc sai mã băm.")
+                return self.send(record["content"], typ="image/png")
             match = re.fullmatch(
                 "/query/(q_[0-9a-f]{16})/(query.png|mask.png|trace.json)", path
             )
@@ -125,7 +149,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send(
                 dumps(
                     {
-                        "error": "Không kết nối hoặc đọc được MySQL. Kiểm tra instance riêng ở cổng 3307."
+                        "error": "Không kết nối hoặc đọc được MySQL. Kiểm tra MySQL trong XAMPP và cấu hình kết nối."
                     }
                 ),
                 503,
@@ -177,7 +201,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send(
                 dumps(
                     {
-                        "error": "Không ghi được truy vấn vào MySQL. Kiểm tra instance riêng ở cổng 3307."
+                        "error": "Không ghi được truy vấn vào MySQL. Kiểm tra MySQL trong XAMPP và cấu hình kết nối."
                     }
                 ),
                 503,
@@ -244,20 +268,18 @@ def main():
         except (ValueError, PackageNotFoundError) as error:
             logging.warning("Tách nền chưa sẵn sàng: %s", error)
     except MySQLError:
-        raise SystemExit(
-            "Chưa kết nối được MySQL ở cổng 3307. Chạy mysql_admin.py start trước."
-        )
+        raise SystemExit("Chưa kết nối được MySQL. Bật MySQL trong XAMPP rồi chạy lại.")
     # Reserve the port before expensive model loading; a second launch fails
     # without loading another pair of models or serving a stale snapshot.
     server = create_server(args.port)
     try:
         if Handler.gallery["config"].get("family") == "visual":
-            from visual_features import encoder
+            from processing.visual_features import encoder
 
             for name in ("dino", "siglip"):
                 server.search_executor.submit(encoder, name).result()
             if "segmented" in Handler.galleries:
-                from background_removal import segmentation_session
+                from processing.background_removal import segmentation_session
 
                 removal = Handler.galleries["segmented"]["config"]["visual"][
                     "background_removal"

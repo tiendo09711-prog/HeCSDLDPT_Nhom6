@@ -7,8 +7,8 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from features import CONFIG
-from visual_retrieval import white_foreground_crop, expanded_distances
+from processing.features import CONFIG
+from search.visual_retrieval import white_foreground_crop, expanded_distances
 
 
 def png(image):
@@ -60,7 +60,7 @@ def test_expansion_uses_complete_weighted_branch_and_keeps_original_ties():
 
 def test_committed_runtime_configuration_matches_saved_file():
     import json
-    from database import load_gallery
+    from storage.database import load_gallery
 
     saved = json.loads(
         (Path(__file__).resolve().parents[1] / "config.json").read_text(

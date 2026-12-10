@@ -9,9 +9,9 @@ import importlib.metadata
 import json
 import sys
 import numpy as np
-from features import CONFIG, BASE
-from visual_features import VISUAL_DIMENSIONS
-from mysql_store import connect, sql_time, audit_storage, server_identity
+from processing.features import CONFIG, BASE
+from processing.visual_features import VISUAL_DIMENSIONS
+from storage.mysql_store import connect, sql_time, audit_storage, server_identity
 
 ROOT = BASE.parent
 DATA = BASE / "data"
@@ -64,19 +64,27 @@ def safe_path(relative, folder):
 def code_hash():
     # Nhận diện mã xử lý của pipeline, phát hiện snapshot không còn khớp code.
     names = [
-        "features.py",
-        "visual_features.py",
-        "visual_store.py",
-        "visual_retrieval.py",
-        "database.py",
-        "retrieval.py",
-        "mysql_store.py",
+        "processing/features.py",
+        "processing/visual_features.py",
+        "storage/visual_store.py",
+        "search/visual_retrieval.py",
+        "storage/database.py",
+        "search/retrieval.py",
+        "storage/mysql_store.py",
         "sql/001_mysql_schema.sql",
         "sql/003_visual_features.sql",
         "config.json",
-        "background_removal.py",
-        "profiles.py",
-        "descriptor_cache.py",
+        "processing/__init__.py",
+        "search/__init__.py",
+        "storage/__init__.py",
+        "processing/background_removal.py",
+        "processing/profiles.py",
+        "storage/descriptor_cache.py",
+        "processing/mask_refinement.py",
+        "processing/interactive_segmentation.py",
+        "storage/segmentation_store.py",
+        "sql/004_processed_images.sql",
+        "sql/005_image_comparison.sql",
     ]
     return digest(b"".join(n.encode() + b"\0" + (BASE / n).read_bytes() for n in names))
 
@@ -125,7 +133,7 @@ def decode_vector(row):
 
 def ingest(profile="original", progress=None):
     # Điểm vào nhập kho, chuyển việc xây snapshot sang visual_store.
-    from visual_store import ingest_visual
+    from storage.visual_store import ingest_visual
 
     return ingest_visual(profile=profile, progress=progress)
 
@@ -134,7 +142,7 @@ def load_gallery(
     snapshot_id=None, settings=None, allow_historical=False, profile="original"
 ):
     """Chọn snapshot đúng cấu hình; không trộn vectơ gốc với vectơ đã tách nền."""
-    from profiles import config_for_profile
+    from processing.profiles import config_for_profile
 
     expected_config = config_for_profile(profile)
     started = perf_counter()
@@ -197,8 +205,19 @@ def load_gallery(
                 ):
                     raise ValueError("Mô hình hoặc thông số chuẩn hóa đã đổi.")
             removal = config["visual"].get("background_removal", {})
+            if removal.get("gallery_revision"):
+                stored = c.execute(
+                    "SELECT p.image_id,p.source_sha256,i.sha256 FROM image_preprocessing p JOIN image_asset i USING(image_id) WHERE p.pipeline_id=%s",
+                    (pipe["pipeline_id"],),
+                ).fetchall()
+                if {r["image_id"] for r in stored} != set(vectors) or any(
+                    r["source_sha256"] != r["sha256"] for r in stored
+                ):
+                    raise ValueError(
+                        "Thiếu ảnh tách nền hoặc ảnh gốc không khớp phiên vectơ."
+                    )
             if removal.get("enabled", False):
-                from background_removal import verify_model
+                from processing.background_removal import verify_model
 
                 verify_model(expected_sha256=removal["sha256"], model=removal["model"])
                 for name in ("rembg", "onnxruntime"):

@@ -4,9 +4,9 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from database import ingest, inspect
-from retrieval import search
-from profiles import PROFILE_NAMES
+from storage.database import ingest, inspect
+from search.retrieval import search
+from processing.profiles import PROFILE_NAMES
 
 
 def ingestion_progress(done, total, profile):
@@ -34,27 +34,27 @@ def main():
     q.add_argument("query_id")
     a = parser.parse_args()
     if a.command == "upgrade-visual":
-        from visual_store import upgrade_schema
+        from storage.visual_store import upgrade_schema
 
         r = upgrade_schema()
     elif a.command == "ingest":
         r = ingest(a.profile, progress=ingestion_progress)
     elif a.command == "setup-background":
-        from background_removal import setup_model
+        from processing.background_removal import setup_model
 
         r = setup_model(a.model)
     elif a.command == "inspect":
         r = inspect()
     elif a.command == "search":
-        from database import load_gallery
+        from storage.database import load_gallery
 
         r = search(a.image.read_bytes(), gallery=load_gallery(profile=a.profile))
     elif a.command == "evaluate":
-        from evaluate import evaluate
+        from evaluation.evaluate import evaluate
 
         r = evaluate(profile=a.profile)
     else:
-        from database import connect
+        from storage.database import connect
 
         with connect() as c:
             row = c.execute(

@@ -9,10 +9,10 @@ import pytest
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from features import prepare
-from retrieval import rank5, search
-from visual_features import unit_rows
-from visual_retrieval import explain_pair, visual_distances
+from processing.features import prepare
+from search.retrieval import rank5, search
+from processing.visual_features import unit_rows
+from search.visual_retrieval import explain_pair, visual_distances
 
 
 def png(im):

@@ -6,7 +6,7 @@ import json
 import numpy as np
 from PIL import Image, ImageOps
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parents[1]
 CONFIG = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
 
 

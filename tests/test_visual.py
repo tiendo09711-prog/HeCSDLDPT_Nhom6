@@ -6,10 +6,10 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from visual_features import unit_rows
-from visual_retrieval import visual_distances, validate_weights
-from retrieval import rank5
-from database import decode_vector, digest
+from processing.visual_features import unit_rows
+from search.visual_retrieval import visual_distances, validate_weights
+from search.retrieval import rank5
+from storage.database import decode_vector, digest
 
 
 def v(x, y):
@@ -76,9 +76,9 @@ def test_visual_blob_hash_dimensions_and_round_trip():
 
 
 def test_live_e1_scalar_oracle_and_metadata_independence():
-    from database import load_gallery, connect
-    from retrieval import search
-    from visual_features import extract_visual
+    from storage.database import load_gallery, connect
+    from search.retrieval import search
+    from processing.visual_features import extract_visual
 
     g = load_gallery()
     if g["config"].get("family") != "visual":
@@ -94,7 +94,7 @@ def test_live_e1_scalar_oracle_and_metadata_independence():
     oracle = []
     queries = [q]
     if g["config"]["visual"].get("query_region", {}).get("enabled", False):
-        from visual_retrieval import white_foreground_crop
+        from search.visual_retrieval import white_foreground_crop
 
         crop, _ = white_foreground_crop(data, g["config"])
         if crop is not None:

@@ -1,7 +1,4 @@
-"""Provision/manage only the project's isolated MySQL instance at 127.0.0.1:3307.
-
-No global Windows service, XAMPP changes, public listener, or password in command lines.
-"""
+"""Manage the configured local database: XAMPP or the legacy project instance."""
 
 from __future__ import annotations
 from pathlib import Path
@@ -19,7 +16,7 @@ import sqlite3
 import subprocess
 import time
 from uuid import uuid4
-from mysql_store import (
+from storage.mysql_store import (
     BASE,
     PRIVATE,
     APP_SETTINGS,
@@ -70,13 +67,28 @@ def private_directory():
         )
 
 
+def using_xampp():
+    return APP_SETTINGS.exists() and read_settings()["port"] == 3306
+
+
+def server_root():
+    return Path(read_settings(ADMIN_SETTINGS).get("server_root", "C:/xampp/mysql"))
+
+
+def runtime_folder():
+    return server_root() / "data" if using_xampp() else INSTANCE
+
+
+def backup_folder():
+    return ROOT / "Database_backups" if using_xampp() else BASE / "backups"
+
+
 def binary(name):
     # Tìm chương trình MySQL thuộc bộ cài đã cấu hình.
-    p = DEFAULT_BIN / (name + (".exe" if os.name == "nt" else ""))
+    folder = server_root() / "bin" if using_xampp() else DEFAULT_BIN
+    p = folder / (name + (".exe" if os.name == "nt" else ""))
     if not p.is_file():
-        raise RuntimeError(
-            "Không tìm thấy bộ MySQL 8.4 đã chọn; cần chỉ định lại DEFAULT_BIN."
-        )
+        raise RuntimeError("Không tìm thấy chương trình CSDL trong bộ cài đã cấu hình.")
     return str(p)
 
 
@@ -84,7 +96,8 @@ def listening():
     # Kiểm cổng riêng của MySQL có đang lắng nghe hay không.
     with socket.socket() as sock:
         sock.settimeout(0.5)
-        return sock.connect_ex(("127.0.0.1", 3307)) == 0
+        port = read_settings()["port"] if APP_SETTINGS.exists() else 3307
+        return sock.connect_ex(("127.0.0.1", port)) == 0
 
 
 def assert_own_server(settings=None):
@@ -96,30 +109,32 @@ def assert_own_server(settings=None):
             "SELECT VERSION() AS version, @@port AS port, @@datadir AS datadir"
         )
         result = cursor.fetchone()
+    expected_data = Path(cfg["server_root"]) / "data" if cfg["port"] == 3306 else DATA
     if (
-        not result["version"].startswith("8.4.")
-        or result["port"] != 3307
-        or Path(result["datadir"]).resolve() != DATA.resolve()
+        result["port"] != cfg["port"]
+        or Path(result["datadir"]).resolve() != expected_data.resolve()
     ):
         c.close()
         raise RuntimeError(
-            "Máy chủ không phải instance MySQL riêng của đề tài; từ chối thay đổi."
+            "Máy chủ không khớp cổng/thư mục dữ liệu đã cấu hình; từ chối thay đổi."
         )
     return c, result
 
 
 def start():
     # Khởi động instance local riêng hoặc dùng lại khi đang chạy.
-    if not MARKER.exists() or not INI.exists():
+    ini = server_root() / "bin/my.ini" if using_xampp() else INI
+    if (not using_xampp() and not MARKER.exists()) or not ini.exists():
         raise RuntimeError("Chưa khởi tạo instance; chạy setup trước.")
     if listening():
         c, identity = assert_own_server()
         c.close()
         return dict(running=True, reused=True, **identity)
-    log = (INSTANCE / "startup.log").open("ab")
+    log = (runtime_folder() / "hecsdl_startup.log").open("ab")
     try:
         process = subprocess.Popen(
-            [binary("mysqld"), "--defaults-file=" + str(INI), "--console"],
+            [binary("mysqld"), "--defaults-file=" + str(ini), "--console"],
+            cwd=str(server_root().parent) if using_xampp() else str(BASE),
             stdin=subprocess.DEVNULL,
             stdout=log,
             stderr=log,
@@ -131,16 +146,20 @@ def start():
     while time.monotonic() < deadline:
         if process.poll() is not None:
             raise RuntimeError(
-                "MySQL đã thoát khi khởi động; xem data/mysql_instance/startup.log."
+                "MySQL đã thoát khi khởi động; xem hecsdl_startup.log trong thư mục dữ liệu CSDL."
             )
         if listening():
-            return dict(running=True, reused=False, pid=process.pid, port=3307)
+            c, identity = assert_own_server()
+            c.close()
+            return dict(running=True, reused=False, pid=process.pid, **identity)
         time.sleep(0.3)
     raise RuntimeError("MySQL chưa sẵn sàng sau 45 giây; xem log local.")
 
 
 def setup():
     # Thiết lập instance và tài khoản local cho dự án.
+    if using_xampp():
+        return start()
     EVIDENCE.mkdir(parents=True, exist_ok=True)
     private_directory()
     if MARKER.exists():
@@ -294,7 +313,7 @@ def backup():
     c.close()
     cfg = read_settings(ADMIN_SETTINGS)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    folder = BASE / "backups"
+    folder = backup_folder()
     folder.mkdir(exist_ok=True)
     dest = folder / ("hecsdl_flowers_" + stamp + "_" + uuid4().hex[:6] + ".sql.gz")
     cmd = [
@@ -303,13 +322,13 @@ def backup():
         "--single-transaction",
         "--hex-blob",
         "--no-tablespaces",
-        "--set-gtid-purged=OFF",
-        "--column-statistics=0",
         "--skip-comments",
-        DATABASE,
     ]
+    if not using_xampp():
+        cmd.extend(["--set-gtid-purged=OFF", "--column-statistics=0"])
+    cmd.append(DATABASE)
     start_at = time.perf_counter()
-    with (INSTANCE / "backup_stderr.log").open("wb") as errors:
+    with (runtime_folder() / "backup_stderr.log").open("wb") as errors:
         p = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
@@ -338,8 +357,9 @@ def backup():
 def validated_archive(path):
     # Kiểm đường dẫn và manifest của bản sao lưu trước khi phục hồi.
     path = Path(path).resolve()
-    if not path.is_relative_to((BASE / "backups").resolve()) or not path.is_file():
-        raise ValueError("Chọn bản backup có trong Ma_nguon/backups/.")
+    folders = (backup_folder().resolve(), (BASE / "backups").resolve())
+    if not any(path.is_relative_to(folder) for folder in folders) or not path.is_file():
+        raise ValueError("Chọn bản backup trong thư mục sao lưu của dự án.")
     manifest = json.loads(
         path.with_suffix(".manifest.json").read_text(encoding="utf-8")
     )
@@ -352,7 +372,7 @@ def validated_archive(path):
 
 def restore_archive(path, target):
     # Nạp dữ liệu bản sao lưu vào schema đích đã xác định.
-    with (INSTANCE / "restore_stderr.log").open("wb") as errors:
+    with (runtime_folder() / "restore_stderr.log").open("wb") as errors:
         p = subprocess.Popen(
             [
                 binary("mysql"),
@@ -403,7 +423,7 @@ def restore(path, target):
             cursor.execute(
                 "CREATE DATABASE IF NOT EXISTS `"
                 + target
-                + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+                + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
             )
         c.commit()
     finally:
@@ -436,7 +456,7 @@ def verify_backup(path):
             cursor.execute(
                 "CREATE DATABASE `"
                 + fresh
-                + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+                + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
             )
         c.commit()
         created = True
@@ -447,8 +467,8 @@ def verify_backup(path):
             inspection = audit_storage(restored, verify_blobs=True)
         assert inspection["integrity"] == "ok"
         assert inspection["counts"] == manifest["inspection"]["counts"]
-        from database import load_gallery
-        from retrieval import search
+        from storage.database import load_gallery
+        from search.retrieval import search
 
         g = load_gallery(settings=restored_cfg)
         with connect(restored_cfg) as restored:
@@ -510,7 +530,7 @@ def main():
     args = parser.parse_args()
     if args.command == "migrate":
         raise SystemExit(
-            "Lệnh chuyển lịch sử SQLite đã ngừng dùng. Sau setup, chạy cli.py upgrade-visual rồi cli.py ingest theo README để xây kho bằng phương pháp hiện tại."
+            "Lệnh chuyển lịch sử SQLite đã ngừng dùng. Sau setup, chạy cli.py upgrade-visual rồi cli.py ingest để xây kho bằng phương pháp hiện tại."
         )
     if args.command == "status":
         with connect() as c:

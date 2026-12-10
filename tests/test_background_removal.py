@@ -9,9 +9,9 @@ import pytest
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import background_removal as removal
-import visual_features as features
-from profiles import config_for_profile
+import processing.background_removal as removal
+import processing.visual_features as features
+from processing.profiles import config_for_profile
 
 
 def png(image):
@@ -124,7 +124,7 @@ def test_missing_or_changed_model_is_rejected_before_inference(tmp_path):
 
 
 def test_checkpoint_reuses_only_intact_vectors_and_same_image(monkeypatch, tmp_path):
-    import descriptor_cache
+    from storage import descriptor_cache
 
     calls = []
 

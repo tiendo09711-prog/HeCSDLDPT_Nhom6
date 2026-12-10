@@ -7,8 +7,8 @@ import json
 import numpy as np
 import cv2
 from PIL import Image
-from visual_features import extract_visual, unit_rows
-from features import prepare
+from processing.visual_features import extract_visual, unit_rows
+from processing.features import prepare
 
 
 def white_foreground_crop(data, config):
@@ -186,9 +186,9 @@ def explain_pair(query, gallery_vectors, view_matches):
 
 def search_visual(data, gallery, exclude_self=True, exclude_group=True, persist=True):
     # Trích truy vấn theo cấu hình của kho, loại tự khớp, lấy top 5 và lưu bằng chứng.
-    from database import digest, dumps, connect, now, ARTIFACTS, rel
-    from mysql_store import sql_time
-    from retrieval import rank5
+    from storage.database import digest, dumps, connect, now, ARTIFACTS, rel
+    from storage.mysql_store import sql_time
+    from search.retrieval import rank5
 
     g = gallery
     if g["config"].get("family") != "visual":

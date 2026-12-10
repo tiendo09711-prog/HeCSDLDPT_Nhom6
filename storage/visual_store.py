@@ -6,9 +6,9 @@ import ast
 import hashlib
 import json
 import numpy as np
-from visual_features import VISUAL_DIMENSIONS, MODEL_SPECS, extract_visual
+from processing.visual_features import VISUAL_DIMENSIONS, MODEL_SPECS, extract_visual
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parents[1]
 
 
 def extractor_signature(folder=BASE):
@@ -20,7 +20,7 @@ def extractor_signature(folder=BASE):
     }
     parts = []
     for file, names in selected.items():
-        tree = ast.parse((folder / file).read_text(encoding="utf-8-sig"))
+        tree = ast.parse((folder / "processing" / file).read_text(encoding="utf-8-sig"))
         for name in names:
             node = next(
                 n
@@ -34,7 +34,7 @@ def extractor_signature(folder=BASE):
 
 def upgrade_schema():
     # Áp dụng migration đặc trưng thị giác một lần, kiểm đúng instance MySQL của dự án.
-    from mysql_store import (
+    from storage.mysql_store import (
         connect,
         read_settings,
         ADMIN_SETTINGS,
@@ -48,7 +48,10 @@ def upgrade_schema():
     mid = "visual_features_20261202"
     with connect(read_settings(ADMIN_SETTINGS)) as c:
         identity = server_identity(c)
-        if identity["port"] != 3307 or identity["database_name"] != "hecsdl_flowers":
+        if (
+            identity["port"] not in (3306, 3307)
+            or identity["database_name"] != "hecsdl_flowers"
+        ):
             raise ValueError("Sai CSDL đích.")
         done = c.execute(
             "SELECT source_sha256 FROM storage_migration WHERE migration_id=%s", (mid,)
@@ -62,6 +65,8 @@ def upgrade_schema():
             for line in raw.decode().splitlines()
             if not line.lstrip().startswith("--")
         )
+        if "MariaDB" in identity["version"]:
+            sql = sql.replace("DROP CHECK", "DROP CONSTRAINT")
         for statement in sql.split(";"):
             if statement.strip():
                 c.execute(statement)
@@ -83,7 +88,7 @@ def upgrade_schema():
 def reusable_descriptors(config, records, versions):
     # Chỉ dùng lại vectơ gốc khi bằng chứng khớp ảnh, code, mô hình và phiên thư viện.
     """Reuse historical vectors only with checked extraction-equivalence evidence."""
-    from database import connect, decode_vector, safe_path
+    from storage.database import connect, decode_vector, safe_path
 
     settings = config["visual"]
     # Tách nền làm đổi pixel đầu vào: không dùng lại vectơ của ảnh còn nền.
@@ -144,9 +149,9 @@ def reusable_descriptors(config, records, versions):
     return result
 
 
-def ingest_visual(profile="original", progress=None):
+def ingest_visual(profile="original", progress=None, prepared=None):
     # Xây snapshot bất biến cho một cấu hình; kiểm xong toàn kho rồi ghi bằng giao dịch.
-    from database import (
+    from storage.database import (
         CONFIG,
         ROOT,
         ARTIFACTS,
@@ -159,10 +164,10 @@ def ingest_visual(profile="original", progress=None):
         rel,
         load_gallery,
     )
-    from mysql_store import sql_time, audit_storage
+    from storage.mysql_store import sql_time, audit_storage
 
     start = perf_counter()
-    from profiles import config_for_profile
+    from processing.profiles import config_for_profile
 
     config = config_for_profile(profile)
     records = json.loads(MANIFEST.read_text(encoding="utf-8"))
@@ -208,9 +213,26 @@ def ingest_visual(profile="original", progress=None):
         if {r["image_id"] for r in g["rows"]} != set(blobs):
             raise ValueError("Thành viên phiên khác kiểm kê.")
         return dict(reused=True, **dict(exists), vectors=4 * len(records))
-    reused = reusable_descriptors(config, records, versions)
+    reviewed = profile == "segmented" and config["visual"]["background_removal"].get(
+        "gallery_revision"
+    )
+    if reviewed:
+        from storage.segmentation_store import load_prepared, validate_prepared
+
+        prepared = (
+            prepared
+            if prepared is not None
+            else load_prepared(config, records, versions)
+        )
+        if set(prepared) != {r["image_id"] for r in records}:
+            raise ValueError("Bản kiểm ảnh chưa đủ thành viên kho.")
+        for record in records:
+            validate_prepared(prepared[record["image_id"]], record, config, versions)
+        reused = {}
+    else:
+        reused = reusable_descriptors(config, records, versions)
     # Cache chỉ dùng khi khớp toàn bộ code/cấu hình/thư viện của lần xây này.
-    from descriptor_cache import load_or_extract
+    from storage.descriptor_cache import load_or_extract
 
     cache_folder = ARTIFACTS / "descriptor_cache" / build
     preprocessing_qa = {}
@@ -219,7 +241,11 @@ def ingest_visual(profile="original", progress=None):
     fresh = 0
     for index, r in enumerate(records, 1):
         iid = r["image_id"]
-        if iid in reused:
+        if reviewed:
+            vs = prepared[iid]["vectors"]
+            preprocessing_qa[iid] = prepared[iid]["qa"]
+            cached += 1
+        elif iid in reused:
             vs = reused[iid]
         else:
             vs, qa, cache_hit = load_or_extract(
@@ -322,6 +348,10 @@ def ingest_visual(profile="original", progress=None):
             "INSERT INTO snapshot_member VALUES(%s,%s)",
             [(sid, r["image_id"]) for r in records],
         )
+        if reviewed:
+            from storage.segmentation_store import save_prepared
+
+            save_prepared(c, pid, prepared)
         if audit_storage(c)["integrity"] != "ok":
             raise ValueError("Kiểm toàn vẹn sau nhập kho không đạt.")
     load_gallery(sid, profile=profile)
@@ -332,7 +362,7 @@ def ingest_visual(profile="original", progress=None):
         images=len(records),
         vectors=4 * len(records),
         reused_images=len(reused),
-        freshly_extracted_images=fresh - cached,
+        freshly_extracted_images=0 if reviewed else fresh - cached,
         cached_images=cached,
         preprocessing_qa=preprocessing_qa,
         historical_snapshots_preserved=True,

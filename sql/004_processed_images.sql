@@ -1,0 +1,26 @@
+-- Gallery previews/masks are versioned with the exact vectors they describe.
+CREATE TABLE IF NOT EXISTS image_preprocessing (
+  image_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  pipeline_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  source_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  foreground_blob MEDIUMBLOB NOT NULL,
+  mask_blob MEDIUMBLOB NOT NULL,
+  foreground_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  mask_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  width INT NOT NULL,
+  height INT NOT NULL,
+  method VARCHAR(64) NOT NULL,
+  review_status VARCHAR(48) NOT NULL,
+  qa_json LONGTEXT NOT NULL,
+  extractor_signature CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  encoder_config_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  encoder_versions_json LONGTEXT NOT NULL,
+  created_at DATETIME(6) NOT NULL,
+  PRIMARY KEY (image_id,pipeline_id),
+  KEY ix_preprocessing_pipeline (pipeline_id,review_status),
+  CONSTRAINT fk_preprocessing_image FOREIGN KEY (image_id) REFERENCES image_asset(image_id),
+  CONSTRAINT fk_preprocessing_pipeline FOREIGN KEY (pipeline_id) REFERENCES pipeline_version(pipeline_id),
+  CONSTRAINT ck_preprocessing_bytes CHECK (OCTET_LENGTH(foreground_blob)>0 AND OCTET_LENGTH(mask_blob)>0),
+  CONSTRAINT ck_preprocessing_size CHECK (width>0 AND height>0),
+  CONSTRAINT ck_preprocessing_json CHECK (JSON_VALID(qa_json) AND JSON_VALID(encoder_versions_json))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

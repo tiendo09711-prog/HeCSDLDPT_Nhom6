@@ -8,7 +8,7 @@ import os
 import re
 import pymysql
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parents[1]
 PRIVATE = BASE / ".local"
 APP_SETTINGS = PRIVATE / "mysql_app.json"
 ADMIN_SETTINGS = PRIVATE / "mysql_admin.json"
@@ -24,6 +24,7 @@ TABLES = (
     "query_run",
     "query_hit",
     "storage_migration",
+    "image_preprocessing",
 )
 
 
@@ -32,12 +33,12 @@ def read_settings(path=None):
     p = Path(path or os.environ.get("HECSDL_DB_CONFIG", APP_SETTINGS))
     if not p.exists():
         raise RuntimeError(
-            "Chưa cấu hình MySQL. Chạy mysql_admin.py setup rồi migrate; xem README."
+            "Chưa cấu hình MySQL. Chạy python -m scripts.mysql_admin setup rồi cli.py ingest."
         )
     settings = json.loads(p.read_text(encoding="utf-8"))
-    if settings.get("host") != "127.0.0.1" or settings.get("port") != 3307:
+    if settings.get("host") != "127.0.0.1" or settings.get("port") not in (3306, 3307):
         raise ValueError(
-            "CSDL của đề tài chỉ được kết nối tới loopback 127.0.0.1:3307."
+            "CSDL của đề tài chỉ được kết nối local tại cổng 3306 hoặc 3307."
         )
     if not re.fullmatch(r"hecsdl_[a-z0-9_]+", settings.get("database", "")):
         raise ValueError("Tên CSDL phải thuộc phạm vi hecsdl_*.")
@@ -47,8 +48,8 @@ def read_settings(path=None):
 def raw_connection(settings, with_database=True):
     # Mở kết nối MySQL không autocommit để nghiệp vụ chủ động giao dịch.
     args = {k: settings[k] for k in ("host", "port", "user", "password")}
-    if args["host"] != "127.0.0.1" or args["port"] != 3307:
-        raise ValueError("Không kết nối máy chủ ngoài instance riêng của đề tài.")
+    if args["host"] != "127.0.0.1" or args["port"] not in (3306, 3307):
+        raise ValueError("Không kết nối máy chủ ngoài CSDL local đã cấu hình.")
     if with_database:
         args["database"] = settings["database"]
     return pymysql.connect(
@@ -112,7 +113,7 @@ class Session:
         try:
             if typ is None:
                 self.connection.commit()
-            else:
+            elif self.connection.open:
                 self.connection.rollback()
         finally:
             self.connection.close()
@@ -156,15 +157,33 @@ def audit_storage(session, verify_blobs=False):
     """Check referential invariants as well as engine health; no PRAGMA emulation."""
     identity = server_identity(session)
     checks = {
-        "snapshot_members": "SELECT COUNT(*) AS n FROM snapshot_member m LEFT JOIN dataset_snapshot s USING(snapshot_id) LEFT JOIN image_asset i USING(image_id) WHERE s.snapshot_id IS NULL OR i.image_id IS NULL",
-        "region_links": "SELECT COUNT(*) AS n FROM image_region r LEFT JOIN image_asset i USING(image_id) LEFT JOIN pipeline_version p USING(pipeline_id) WHERE i.image_id IS NULL OR p.pipeline_id IS NULL",
-        "feature_links": "SELECT COUNT(*) AS n FROM feature_vector f LEFT JOIN image_asset i USING(image_id) LEFT JOIN pipeline_version p USING(pipeline_id) WHERE i.image_id IS NULL OR p.pipeline_id IS NULL",
-        "feature_region": "SELECT COUNT(*) AS n FROM feature_vector f LEFT JOIN image_region r ON f.region_id=r.region_id AND f.image_id=r.image_id AND f.pipeline_id=r.pipeline_id WHERE (f.kind IN ('color_global','dino_full','dino_center','siglip_full','siglip_center') AND f.region_id IS NOT NULL) OR (f.kind NOT IN ('color_global','dino_full','dino_center','siglip_full','siglip_center') AND r.region_id IS NULL)",
-        "query_pipeline": "SELECT COUNT(*) AS n FROM query_run q LEFT JOIN dataset_snapshot s ON q.snapshot_id=s.snapshot_id AND q.pipeline_id=s.pipeline_id WHERE s.snapshot_id IS NULL",
-        "hit_membership": "SELECT COUNT(*) AS n FROM query_hit h LEFT JOIN query_run q ON q.query_id=h.query_id AND q.snapshot_id=h.snapshot_id LEFT JOIN snapshot_member m ON m.snapshot_id=h.snapshot_id AND m.image_id=h.image_id WHERE q.query_id IS NULL OR m.image_id IS NULL",
+        # Referenced keys are NOT NULL. Materialized key sets also avoid slow
+        # repeated BLOB-table joins on MariaDB 10.4.
+        "snapshot_members": "SELECT COUNT(*) AS n FROM snapshot_member WHERE snapshot_id NOT IN (SELECT snapshot_id FROM dataset_snapshot) OR image_id NOT IN (SELECT image_id FROM image_asset)",
+        "region_links": "SELECT COUNT(*) AS n FROM image_region WHERE image_id NOT IN (SELECT image_id FROM image_asset) OR pipeline_id NOT IN (SELECT pipeline_id FROM pipeline_version)",
+        "feature_links": "SELECT COUNT(*) AS n FROM feature_vector WHERE image_id NOT IN (SELECT image_id FROM image_asset) OR pipeline_id NOT IN (SELECT pipeline_id FROM pipeline_version)",
+        "feature_region": "SELECT COUNT(*) AS n FROM feature_vector WHERE (kind IN ('color_global','dino_full','dino_center','siglip_full','siglip_center') AND region_id IS NOT NULL) OR (kind NOT IN ('color_global','dino_full','dino_center','siglip_full','siglip_center') AND (region_id IS NULL OR (region_id,image_id,pipeline_id) NOT IN (SELECT region_id,image_id,pipeline_id FROM image_region)))",
+        "query_pipeline": "SELECT COUNT(*) AS n FROM query_run WHERE (snapshot_id,pipeline_id) NOT IN (SELECT snapshot_id,pipeline_id FROM dataset_snapshot)",
+        "hit_membership": "SELECT COUNT(*) AS n FROM query_hit WHERE (query_id,snapshot_id) NOT IN (SELECT query_id,snapshot_id FROM query_run) OR (snapshot_id,image_id) NOT IN (SELECT snapshot_id,image_id FROM snapshot_member)",
         "query_five_hits": "SELECT COUNT(*) AS n FROM (SELECT q.query_id FROM query_run q LEFT JOIN query_hit h USING(query_id) GROUP BY q.query_id HAVING COUNT(h.image_id)<>5) AS incomplete",
         "vector_size": "SELECT COUNT(*) AS n FROM feature_vector WHERE OCTET_LENGTH(values_blob)<>4*dimension",
+        "preprocessing_links": "SELECT COUNT(*) AS n FROM image_preprocessing WHERE image_id NOT IN (SELECT image_id FROM image_asset) OR pipeline_id NOT IN (SELECT pipeline_id FROM pipeline_version)",
+        "preprocessing_sources": "SELECT COUNT(*) AS n FROM image_preprocessing p JOIN image_asset i USING(image_id) WHERE p.source_sha256<>i.sha256",
+        "preprocessing_vectors": "SELECT COUNT(*) AS n FROM (SELECT p.image_id,p.pipeline_id FROM image_preprocessing p LEFT JOIN feature_vector f ON f.image_id=p.image_id AND f.pipeline_id=p.pipeline_id GROUP BY p.image_id,p.pipeline_id HAVING COUNT(f.kind)<>4) AS incomplete",
     }
+    has_processed = (
+        session.execute(
+            "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='image_preprocessing'"
+        ).fetchone()["n"]
+        != 0
+    )
+    if not has_processed:
+        for name in (
+            "preprocessing_links",
+            "preprocessing_sources",
+            "preprocessing_vectors",
+        ):
+            checks.pop(name)
     violations = {
         name: session.execute(sql).fetchone()["n"] for name, sql in checks.items()
     }
@@ -174,13 +193,23 @@ def audit_storage(session, verify_blobs=False):
             ("image_region", "mask_blob", "mask_sha256"),
             ("feature_vector", "values_blob", "vector_sha256"),
             ("query_run", "original_blob", "query_sha256"),
+            ("image_preprocessing", "foreground_blob", "foreground_sha256"),
+            ("image_preprocessing", "mask_blob", "mask_sha256"),
         ]:
-            violations[table + "_sha256"] = session.execute(
+            if table == "image_preprocessing" and not has_processed:
+                continue
+            key = (
+                table + "_" + content + "_sha256"
+                if table == "image_preprocessing"
+                else table + "_sha256"
+            )
+            violations[key] = session.execute(
                 f"SELECT COUNT(*) AS n FROM `{table}` WHERE SHA2(`{content}`,256)<>`{digest}`"
             ).fetchone()["n"]
     counts = {
         name: session.execute(f"SELECT COUNT(*) AS n FROM `{name}`").fetchone()["n"]
         for name in TABLES
+        if name != "image_preprocessing" or has_processed
     }
     ok = identity["foreign_keys"] == 1 and not any(violations.values())
     return dict(

@@ -7,7 +7,7 @@ from zipfile import BadZipFile
 
 import numpy as np
 
-from visual_features import VISUAL_DIMENSIONS, extract_visual
+from processing.visual_features import VISUAL_DIMENSIONS, extract_visual
 
 
 def load_or_extract(data, config, path):

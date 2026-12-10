@@ -15,8 +15,15 @@ import pymysql
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from mysql_store import connect, read_settings, raw_connection, sql_time
-from database import load_gallery, digest, ROOT
+from storage.mysql_store import (
+    connect,
+    read_settings,
+    raw_connection,
+    sql_time,
+    audit_storage,
+    Session,
+)
+from storage.database import load_gallery, digest, ROOT
 
 
 @pytest.fixture
@@ -34,7 +41,8 @@ def test_mysql_runtime_identity():
         row = c.execute(
             "SELECT VERSION() AS version, @@port AS port, DATABASE() AS db, CURRENT_USER() AS account, @@foreign_key_checks AS fk"
         ).fetchone()
-    assert row["version"].startswith("8.4.") and row["port"] == 3307
+    assert row["port"] == read_settings()["port"]
+    assert "MariaDB" in row["version"] or row["version"].startswith("8.4.")
     assert row["db"] == "hecsdl_flowers" and row["account"] == "hecsdl_app@127.0.0.1"
     assert row["fk"] == 1
 
@@ -47,6 +55,32 @@ def test_mysql_foreign_key_rejects_orphan(transaction):
                 ("missing_snapshot", "missing_image"),
             )
     assert error.value.args[0] == 1452
+
+
+@pytest.mark.parametrize("kind", ["snapshot_members", "feature_links"])
+def test_mysql_audit_detects_orphaned_links(transaction, kind):
+    # Simulate damaged imported data within a transaction that the fixture rolls back.
+    missing = "test_" + uuid4().hex[:20]
+    with transaction.cursor() as cursor:
+        cursor.execute("SET FOREIGN_KEY_CHECKS=0")
+        try:
+            if kind == "snapshot_members":
+                cursor.execute(
+                    "INSERT INTO snapshot_member SELECT %s,image_id FROM image_asset LIMIT 1",
+                    (missing,),
+                )
+            else:
+                cursor.execute(
+                    "INSERT INTO feature_vector SELECT %s,pipeline_id,kind,region_id,dimension,dtype,values_blob,vector_sha256,status,extracted_at FROM feature_vector WHERE kind='dino_full' LIMIT 1",
+                    (missing,),
+                )
+        finally:
+            cursor.execute("SET FOREIGN_KEY_CHECKS=1")
+    session = object.__new__(Session)
+    session.connection = transaction
+    report = audit_storage(session)
+    assert report["integrity"] == "failed"
+    assert report["foreign_key_violations"][kind] == 1
 
 
 def new_pipeline(cursor):
@@ -82,7 +116,7 @@ def test_mysql_vector_constraints(transaction, dimension, blob):
                     sql_time(),
                 ),
             )
-    assert error.value.args[0] == 3819
+    assert error.value.args[0] in (3819, 4025)
 
 
 def test_mysql_composite_region_foreign_key(transaction):
@@ -204,7 +238,7 @@ def test_mysql_runtime_and_http_do_not_read_gallery_or_sqlite_files(monkeypatch,
     server = create_server(0)
     # app.main cũng làm nóng trên worker trước khi nhận HTTP. Không tính thời gian
     # import/nạp checkpoint lần đầu vào thời gian chờ của một request đang phục vụ.
-    from visual_features import encoder
+    from processing.visual_features import encoder
 
     for name in ("dino", "siglip"):
         server.search_executor.submit(encoder, name).result()
@@ -249,8 +283,8 @@ def test_mysql_runtime_and_http_do_not_read_gallery_or_sqlite_files(monkeypatch,
                 == before
             )
         import app
-        import retrieval
-        import database
+        from search import retrieval
+        from storage import database
 
         def unavailable(*args, **kwargs):
             raise pymysql.err.OperationalError(

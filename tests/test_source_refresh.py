@@ -6,7 +6,7 @@ import json
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from database import ROOT, MANIFEST, load_gallery, connect, digest, ingest
+from storage.database import ROOT, MANIFEST, load_gallery, connect, digest, ingest
 
 
 def test_active_manifest_matches_files_and_current_snapshot():
@@ -31,7 +31,7 @@ def test_active_manifest_matches_files_and_current_snapshot():
 
 
 def test_new_pixels_are_reextracted_and_match_persisted_descriptors():
-    from visual_features import extract_visual, VISUAL_DIMENSIONS
+    from processing.visual_features import extract_visual, VISUAL_DIMENSIONS
 
     records = json.loads(MANIFEST.read_text(encoding="utf-8"))
     g = load_gallery()

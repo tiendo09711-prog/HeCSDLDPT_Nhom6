@@ -12,9 +12,9 @@ import json
 import os
 import numpy as np
 from PIL import Image
-from features import prepare, CONFIG
+from processing.features import prepare, CONFIG
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parents[1]
 VISUAL_DIMENSIONS = {
     "dino_full": 384,
     "dino_center": 384,
@@ -133,7 +133,7 @@ def extract_visual(data, config=CONFIG):
     )
     removal = config["visual"].get("background_removal", {})
     if removal.get("enabled", False):
-        from background_removal import remove_background
+        from processing.background_removal import remove_background
 
         foreground, alpha, segmentation = remove_background(ims[0], removal)
         ys, xs = np.where(valid)

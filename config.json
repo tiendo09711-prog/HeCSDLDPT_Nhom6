@@ -6,7 +6,7 @@
   "max_upload_bytes": 20971520,
   "max_pixels": 25000000,
   "source_manifest": "Ma_nguon/data/source_manifest.json",
-  "version": "flower-visual-only-20261203",
+  "version": "flower-tensor-inference-20261210",
   "family": "visual",
   "default_mode": "E1",
   "visual": {
@@ -30,18 +30,36 @@
         "repository": "timm/vit_small_patch14_reg4_dinov2.lvd142m",
         "revision": "c04b5193082a8d5b0c4856c7937384a48136c5de",
         "license": "apache-2.0",
-        "model_path": "Ma_nguon/models/dino/model.safetensors",
+        "model_path": "Ma_nguon/weights/dino.safetensors",
         "sha256": "dca70548ecd7b03ffba6172c4db403014511b5ee6073f9fca72ba9e6e602a25d",
-        "config_sha256": "d17aecdc74880493ace6b680e31b7e003c98127e9a4060abc8ada95fe8f4c46f"
+        "mean": [
+          0.485,
+          0.456,
+          0.406
+        ],
+        "std": [
+          0.229,
+          0.224,
+          0.225
+        ]
       },
       {
         "name": "siglip",
         "repository": "timm/vit_base_patch16_siglip_256.v2_webli",
         "revision": "ac4cc431026674dcac29e34a00d3bd2048390eb3",
         "license": "apache-2.0",
-        "model_path": "Ma_nguon/models/siglip/model.safetensors",
+        "model_path": "Ma_nguon/weights/siglip.safetensors",
         "sha256": "13ab9d238865f89b14005c5e92a099add04cbfab331a64245acab813509cb2b0",
-        "config_sha256": "3263f35cc34fc62743164020a18b07daf22dd279bb8abad1473e73d7d8aba772"
+        "mean": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "std": [
+          0.5,
+          0.5,
+          0.5
+        ]
       }
     ],
     "input_sizes": {
@@ -72,7 +90,15 @@
       "Đặc trưng thị giác tự giám sát",
       "Đặc trưng thị giác học từ ảnh và văn bản"
     ],
-    "descriptor_source_snapshot": "s_fac50361237f19fd",
-    "descriptor_source_proof": "Ma_nguon/data/visual_reuse_proof.json"
+    "descriptor_reuse": {
+      "original": {
+        "path": "Ma_nguon/data/tensor-reuse-original.json",
+        "sha256": "32ee6926a8e176beabb45419e3704e8e0b78663e970861279cd1db27b576c8a8"
+      },
+      "segmented": {
+        "path": "Ma_nguon/data/tensor-reuse-segmented.json",
+        "sha256": "9e1284993af5dc335f736fcb2cc82c3d9acbc065561e9ac6159ed33b564fcc53"
+      }
+    }
   }
 }

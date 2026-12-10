@@ -5,6 +5,7 @@ import json
 
 import numpy as np
 from PIL import Image
+from processing.visual_features import ENCODER_LIBRARIES
 
 
 def encoder_config(config):
@@ -15,18 +16,7 @@ def encoder_config(config):
 
 
 def encoder_versions(versions):
-    return {
-        k: versions[k]
-        for k in (
-            "Python",
-            "Pillow",
-            "numpy",
-            "torch",
-            "torchvision",
-            "timm",
-            "safetensors",
-        )
-    }
+    return {k: versions[k] for k in ("Python", *ENCODER_LIBRARIES)}
 
 
 def ensure_schema():

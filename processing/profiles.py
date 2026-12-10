@@ -17,6 +17,4 @@ def config_for_profile(profile="original"):
         if revision:
             config["visual"]["background_removal"]["gallery_revision"] = revision
         config["visual"]["query_region"]["enabled"] = False
-        config["visual"].pop("descriptor_source_snapshot", None)
-        config["visual"].pop("descriptor_source_proof", None)
     return config

@@ -10,7 +10,11 @@ import json
 import sys
 import numpy as np
 from processing.features import CONFIG, BASE
-from processing.visual_features import VISUAL_DIMENSIONS
+from processing.visual_features import (
+    ENCODER_LIBRARIES,
+    VISUAL_DIMENSIONS,
+    verify_encoder_file,
+)
 from storage.mysql_store import connect, sql_time, audit_storage, server_identity
 
 ROOT = BASE.parent
@@ -66,8 +70,10 @@ def code_hash():
     names = [
         "processing/features.py",
         "processing/visual_features.py",
+        "processing/dino.py",
+        "processing/siglip.py",
+        "processing/transformer.py",
         "storage/visual_store.py",
-        "search/visual_retrieval.py",
         "storage/database.py",
         "search/retrieval.py",
         "storage/mysql_store.py",
@@ -86,7 +92,11 @@ def code_hash():
         "sql/004_processed_images.sql",
         "sql/005_image_comparison.sql",
     ]
-    return digest(b"".join(n.encode() + b"\0" + (BASE / n).read_bytes() for n in names))
+    # Git có thể đổi ký tự xuống dòng khi checkout trên Windows.
+    files = [(BASE / name).read_bytes().replace(b"\r\n", b"\n") for name in names]
+    return digest(
+        b"".join(name.encode() + b"\0" + data for name, data in zip(names, files))
+    )
 
 
 @lru_cache(maxsize=1)
@@ -95,14 +105,9 @@ def libraries():
     with connect() as c:
         version = server_identity(c)["version"]
     names = [
-        "numpy",
         "opencv-python-headless",
-        "Pillow",
         "PyMySQL",
-        "torch",
-        "torchvision",
-        "timm",
-        "safetensors",
+        *ENCODER_LIBRARIES,
     ]
     # Luồng gốc vẫn dùng được khi máy chưa cài phần mở rộng tách nền.
     for optional in ("rembg", "onnxruntime"):
@@ -170,8 +175,20 @@ def load_gallery(
         if not allow_historical and pipe["code_sha256"] != code_hash():
             raise ValueError("Mã xử lý đã đổi; cần nhập kho phiên mới trước truy vấn.")
         config = json.loads(pipe["config_json"])
-        if not allow_historical and config != expected_config:
-            raise ValueError("Cấu hình khác phiên CSDL.")
+        if not allow_historical:
+            if (
+                config != expected_config
+                or digest(dumps(config).encode()) != pipe["config_sha256"]
+            ):
+                raise ValueError("Cấu hình khác phiên CSDL.")
+            recorded = json.loads(pipe["library_versions_json"])
+            for name in (*ENCODER_LIBRARIES, "opencv-python-headless"):
+                if importlib.metadata.version(name) != recorded.get(name):
+                    raise ValueError("Phiên thư viện đã đổi: " + name)
+            if sys.version.split()[0] != recorded.get("Python"):
+                raise ValueError("Phiên Python đã đổi.")
+            for model in config["visual"]["models"]:
+                verify_encoder_file(model)
         rows = c.execute(
             "SELECT i.image_id,i.label_id,i.relative_path,i.sha256,i.width,i.height,i.format,i.qa_status,i.source_status,i.duplicate_group_id,l.folder_name FROM snapshot_member sm JOIN image_asset i USING(image_id) JOIN flower_label l USING(label_id) WHERE sm.snapshot_id=%s ORDER BY i.image_id",
             (s["snapshot_id"],),
@@ -192,18 +209,6 @@ def load_gallery(
         if any(set(v) != set(VISUAL_DIMENSIONS) for v in vectors.values()):
             raise ValueError("Thiếu một trong bốn vectơ thị giác.")
         if not allow_historical:
-            recorded = json.loads(pipe["library_versions_json"])
-            for name in ("torch", "torchvision", "timm", "safetensors"):
-                if importlib.metadata.version(name) != recorded.get(name):
-                    raise ValueError("Phiên thư viện thị giác đã đổi.")
-            for model in config["visual"]["models"]:
-                file = safe_path(model["model_path"], BASE / "models")
-                if (
-                    digest(file.read_bytes()) != model["sha256"]
-                    or digest(file.with_name("config.json").read_bytes())
-                    != model["config_sha256"]
-                ):
-                    raise ValueError("Mô hình hoặc thông số chuẩn hóa đã đổi.")
             removal = config["visual"].get("background_removal", {})
             if removal.get("gallery_revision"):
                 stored = c.execute(
@@ -235,6 +240,74 @@ def load_gallery(
         config=config,
         load_ms=1000 * (perf_counter() - started),
     )
+
+
+def save_query(data, rgb, alpha_mask, trace, folder):
+    # Ghi lịch sử bằng một giao dịch MySQL rồi xuất minh chứng ra tệp.
+    from io import BytesIO
+    from PIL import Image
+
+    qid = trace["query_id"]
+    sha = trace["query_sha256"]
+    hits = trace["results"]
+    weights = trace["weights"]
+    excluded = trace["excluded_ids"]
+    timings = trace["timings_ms"]
+    preview = BytesIO()
+    Image.fromarray(rgb).save(preview, format="PNG")
+    mask = BytesIO()
+    # Nhánh gốc lưu vùng hợp lệ; U²-Net lưu alpha tiền cảnh dự đoán thực tế.
+    Image.fromarray(alpha_mask).save(mask, format="PNG")
+    with connect() as c:
+        c.execute(
+            "INSERT INTO query_run VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            (
+                qid,
+                trace["snapshot_id"],
+                trace["pipeline_id"],
+                sha,
+                rel(folder / "original.bin"),
+                "E1",
+                dumps(weights),
+                trace["trace_path"],
+                trace["candidate_count"],
+                dumps(excluded),
+                dumps(timings),
+                sql_time(),
+                data,
+                preview.getvalue(),
+                mask.getvalue(),
+                dumps(trace),
+            ),
+        )
+        c.executemany(
+            "INSERT INTO query_hit VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            [
+                (
+                    qid,
+                    h["rank"],
+                    h["image_id"],
+                    None,
+                    None,
+                    None,
+                    h["distance_total"],
+                    h["similarity"],
+                    trace["snapshot_id"],
+                )
+                for h in hits
+            ],
+        )
+    try:
+        folder.mkdir(parents=True, exist_ok=False)
+        for name, blob in [
+            ("original.bin", data),
+            ("query.png", preview.getvalue()),
+            ("mask.png", mask.getvalue()),
+        ]:
+            (folder / name).write_bytes(blob)
+        (folder / "trace.json").write_text(dumps(trace), encoding="utf-8")
+    except OSError:
+        trace["export_warning"] = "Đã lưu trong MySQL; không ghi được bản xuất tệp."
 
 
 def inspect():

@@ -1,4 +1,0 @@
-# Công cụ định dạng; không cần khi chỉ chạy demo.
-black==26.12.0
-# Optional local model used only to propose offline mask repairs.
-mobile-sam @ git+https://github.com/ChaoningZhang/MobileSAM.git@f706ad9c4eb7f219c00d9050e46328518ffb65d2

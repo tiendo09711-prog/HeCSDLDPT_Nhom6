@@ -12,11 +12,19 @@ BASE = Path(__file__).resolve().parents[1]
 
 
 def extractor_signature(folder=BASE):
-    # Băm AST bộ trích gốc để thay đổi định dạng và chú thích không làm mất bằng chứng tương đương.
+    # Băm các phép tính và thông số bộ trích, độc lập với định dạng mã.
     """Pixel-to-descriptor code; retrieval/UI changes cannot invalidate reuse."""
     selected = {
         "features.py": ["prepare"],
-        "visual_features.py": ["unit_rows", "encoder", "views", "encode_images"],
+        "visual_features.py": [
+            "unit_rows",
+            "verify_encoder_file",
+            "encoder",
+            "image_views",
+            "views",
+            "encode_images",
+            "extract_visual",
+        ],
     }
     parts = []
     for file, names in selected.items():
@@ -28,6 +36,9 @@ def extractor_signature(folder=BASE):
                 if isinstance(n, ast.FunctionDef) and n.name == name
             )
             parts.append(ast.dump(node, include_attributes=False))
+    for file in ("transformer.py", "dino.py", "siglip.py", "background_removal.py"):
+        tree = ast.parse((folder / "processing" / file).read_text(encoding="utf-8-sig"))
+        parts.append(ast.dump(tree, include_attributes=False))
     parts.append(json.dumps(MODEL_SPECS, sort_keys=True))
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()
 
@@ -86,42 +97,36 @@ def upgrade_schema():
 
 
 def reusable_descriptors(config, records, versions):
-    # Chỉ dùng lại vectơ gốc khi bằng chứng khớp ảnh, code, mô hình và phiên thư viện.
-    """Reuse historical vectors only with checked extraction-equivalence evidence."""
-    from storage.database import connect, decode_vector, safe_path
+    # Kiểm bằng chứng tương đương theo từng cấu hình và mã băm từng vectơ.
+    from storage.database import connect, decode_vector, digest, safe_path
+    from storage.segmentation_store import encoder_config, encoder_versions
 
     settings = config["visual"]
-    # Tách nền làm đổi pixel đầu vào: không dùng lại vectơ của ảnh còn nền.
-    if settings.get("background_removal", {}).get("enabled", False):
+    removal = settings["background_removal"]
+    profile = "segmented" if removal["enabled"] else "original"
+    evidence = settings.get("descriptor_reuse", {}).get(profile)
+    if evidence is None:
         return {}
-    sid = settings.get("descriptor_source_snapshot")
-    if not sid:
-        return {}
-    proof = json.loads(
-        safe_path(settings["descriptor_source_proof"], BASE / "data").read_text(
-            encoding="utf-8"
-        )
-    )
-    if (
-        proof["extractor_signature"] != extractor_signature()
-        or proof["source_snapshot"] != sid
-    ):
+    raw = safe_path(evidence["path"], BASE / "data").read_bytes()
+    if digest(raw) != evidence["sha256"]:
+        raise ValueError("Tệp bằng chứng tái sử dụng sai SHA-256.")
+    proof = json.loads(raw)
+    sid = proof["source_snapshot"]
+    if proof["extractor_signature"] != extractor_signature() or proof[
+        "extraction_config"
+    ] != dict(encoder_config(config), background_removal=removal):
         raise ValueError("Bằng chứng tái sử dụng khác bộ trích hiện tại.")
-    expected = dict(
-        size=config["size"],
-        input_sizes=settings["input_sizes"],
-        center_fraction=settings["center_fraction"],
-        models=settings["models"],
-    )
-    if proof["extraction_config"] != expected:
-        raise ValueError("Thông số trích xuất đã thay đổi.")
-    if any(versions.get(k) != v for k, v in proof["library_versions"].items()):
+    expected_versions = encoder_versions(versions)
+    if removal["enabled"]:
+        expected_versions.update({k: versions[k] for k in ("rembg", "onnxruntime")})
+    if proof["library_versions"] != expected_versions:
         raise ValueError("Thư viện trích xuất đã đổi.")
     with connect() as c:
         source = c.execute(
-            "SELECT * FROM dataset_snapshot WHERE snapshot_id=%s", (sid,)
+            "SELECT s.pipeline_id,p.config_sha256,p.code_sha256 FROM dataset_snapshot s JOIN pipeline_version p USING(pipeline_id) WHERE s.snapshot_id=%s",
+            (sid,),
         ).fetchone()
-        if source is None or source["pipeline_id"] != proof["source_pipeline"]:
+        if source != proof["source_pipeline"]:
             raise ValueError("Không tìm được phiên nguồn đã kiểm.")
         found = c.execute(
             "SELECT f.*,i.sha256 AS image_sha256 FROM feature_vector f JOIN snapshot_member sm USING(image_id) JOIN image_asset i USING(image_id) WHERE sm.snapshot_id=%s AND f.pipeline_id=%s",
@@ -194,14 +199,14 @@ def ingest_visual(profile="original", progress=None, prepared=None):
         assets = {
             r["image_id"]: r
             for r in c.execute(
-                "SELECT i.image_id,i.sha256,i.relative_path,i.image_blob,l.folder_name FROM image_asset i JOIN flower_label l USING(label_id)"
+                "SELECT i.image_id,i.sha256,i.relative_path,SHA2(i.image_blob,256) AS blob_sha256,l.folder_name FROM image_asset i JOIN flower_label l USING(label_id)"
             ).fetchall()
         }
     for r in records:
         old = assets.get(r["image_id"])
         if old and (
             old["sha256"] != r["sha256"]
-            or digest(old["image_blob"]) != r["sha256"]
+            or old["blob_sha256"] != r["sha256"]
             or old["relative_path"] != r["path"]
             or old["folder_name"] != r["label"]
         ):

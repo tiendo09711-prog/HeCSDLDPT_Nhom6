@@ -185,14 +185,17 @@ def load_gallery(
         verify_encoder_file(model)
     started = perf_counter()
     with connect(settings) as c:
-        s = c.execute(
-            "SELECT * FROM dataset_snapshot WHERE snapshot_id=%s AND pipeline_id=%s",
-            (ACTIVE["snapshot_id"], ACTIVE["pipeline_id"]),
-        ).fetchone()
-        if s is None or not s["status"].startswith("ready_technical"):
-            raise ValueError("Không tìm thấy phiên ảnh gốc đã ghim.")
-        if s["eligible_count"] != ACTIVE["eligible_count"]:
-            raise ValueError("Số ảnh phiên gốc đã thay đổi.")
+        # Kho cố định: không đọc bảng snapshot đã bỏ. Giữ mã phiên cũ
+        # trong kết quả để tương thích với app.py và search/retrieval.py.
+        s = dict(
+            snapshot_id=ACTIVE["snapshot_id"],
+            pipeline_id=ACTIVE["pipeline_id"],
+            eligible_count=ACTIVE["eligible_count"],
+            region_count=0,
+            manifest_sha256="e5ab4b1f0cca16bc96b6a04905d1cac01c14557958fcc2e6e296b33efa32224a",
+            status="ready_technical_not_semantic_acceptance",
+            created_at=datetime.fromisoformat("2026-12-10 06:54:29.160546"),
+        )
         # Giữ cấu trúc kết quả mà search() đang dùng, không cần bảng pipeline_version.
         pipe = dict(
             pipeline_id=ACTIVE["pipeline_id"],
@@ -203,16 +206,18 @@ def load_gallery(
             historical_metadata_verified=False,
         )
         rows = c.execute(
-            "SELECT i.image_id,i.label_id,i.relative_path,i.sha256,i.width,i.height,i.format,i.qa_status,i.source_status,i.duplicate_group_id,l.folder_name FROM snapshot_member sm JOIN image_asset i USING(image_id) JOIN flower_label l USING(label_id) WHERE sm.snapshot_id=%s ORDER BY i.image_id",
-            (s["snapshot_id"],),
+            "SELECT i.image_id,i.label_id,i.relative_path,i.sha256,i.width,i.height,i.format,i.qa_status,i.source_status,i.duplicate_group_id,l.folder_name FROM image_asset i JOIN flower_label l USING(label_id) WHERE EXISTS (SELECT 1 FROM feature_vector f WHERE f.image_id=i.image_id AND f.pipeline_id=%s) ORDER BY i.image_id",
+            (s["pipeline_id"],),
         ).fetchall()
         if len(rows) != s["eligible_count"]:
-            raise ValueError("Số thành viên phiên dữ liệu không khớp.")
+            raise ValueError("Số ảnh có vectơ gốc không khớp 1041.")
         vectors = {r["image_id"]: {} for r in rows}
         for row in c.execute(
-            "SELECT f.* FROM feature_vector f JOIN snapshot_member sm USING(image_id) WHERE sm.snapshot_id=%s AND f.pipeline_id=%s",
-            (s["snapshot_id"], s["pipeline_id"]),
+            "SELECT f.* FROM feature_vector f WHERE f.pipeline_id=%s",
+            (s["pipeline_id"],),
         ):
+            if row["image_id"] not in vectors:
+                raise ValueError("Vectơ không có ảnh tương ứng.")
             if row["kind"] in VISUAL_DIMENSIONS:
                 vectors[row["image_id"]][row["kind"]] = decode_vector(row)
             else:

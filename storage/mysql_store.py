@@ -17,8 +17,6 @@ TABLES = (
     "flower_label",
     "image_asset",
     "feature_vector",
-    "dataset_snapshot",
-    "snapshot_member",
     "image_preprocessing",
 )
 
@@ -144,7 +142,6 @@ def audit_storage(session, verify_blobs=False):
     checks = {
         # Referenced keys are NOT NULL. Materialized key sets also avoid slow
         # repeated BLOB-table joins on MariaDB 10.4.
-        "snapshot_members": "SELECT COUNT(*) AS n FROM snapshot_member WHERE snapshot_id NOT IN (SELECT snapshot_id FROM dataset_snapshot) OR image_id NOT IN (SELECT image_id FROM image_asset)",
         "feature_links": "SELECT COUNT(*) AS n FROM feature_vector WHERE image_id NOT IN (SELECT image_id FROM image_asset)",
         "vector_size": "SELECT COUNT(*) AS n FROM feature_vector WHERE OCTET_LENGTH(values_blob)<>4*dimension",
         "preprocessing_links": "SELECT COUNT(*) AS n FROM image_preprocessing WHERE image_id NOT IN (SELECT image_id FROM image_asset)",

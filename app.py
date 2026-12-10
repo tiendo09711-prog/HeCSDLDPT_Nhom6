@@ -12,7 +12,7 @@ import re
 import socket
 import logging
 from pymysql import MySQLError
-from storage.database import BASE, connect, load_gallery, dumps, digest
+from storage.database import BASE, connect, load_gallery, dumps
 from storage.mysql_store import server_identity
 from search.retrieval import search
 from processing.profiles import PROFILE_NAMES
@@ -86,38 +86,22 @@ class Handler(BaseHTTPRequestHandler):
                 iid = path.split("/")[-1]
                 with connect() as c:
                     r = c.execute(
-                        "SELECT image_blob,sha256 FROM image_asset WHERE image_id=%s",
+                        "SELECT image_blob FROM image_asset WHERE image_id=%s",
                         (iid,),
                     ).fetchone()
                 if not r:
                     raise ValueError("Ảnh không tồn tại.")
-                if digest(r["image_blob"]) != r["sha256"]:
-                    raise ValueError("Ảnh trong CSDL sai hash.")
                 return self.send(r["image_blob"], typ="image/png")
-            processed = re.fullmatch(
-                "/processed/(im_[0-9a-f]{12})/(foreground.png|mask.png)", path
-            )
+            processed = re.fullmatch(r"/processed/(im_[0-9a-f]{12})/foreground\.png", path)
             if processed:
-                gallery = self.galleries.get("segmented")
-                if gallery is None:
-                    raise ValueError("Chưa có phiên ảnh tách nền.")
-                column, checksum = (
-                    ("foreground_blob", "foreground_sha256")
-                    if processed[2] == "foreground.png"
-                    else ("mask_blob", "mask_sha256")
-                )
                 with connect() as c:
                     record = c.execute(
-                        "SELECT "
-                        + column
-                        + " AS content,"
-                        + checksum
-                        + " AS sha256 FROM image_preprocessing WHERE image_id=%s AND pipeline_id=%s",
-                        (processed[1], gallery["pipeline"]["pipeline_id"]),
+                        "SELECT foreground_blob FROM image_preprocessing WHERE image_id=%s",
+                        (processed[1],),
                     ).fetchone()
-                if record is None or digest(record["content"]) != record["sha256"]:
-                    raise ValueError("Ảnh xử lý thiếu hoặc sai mã băm.")
-                return self.send(record["content"], typ="image/png")
+                if record is None:
+                    raise ValueError("Ảnh xử lý không tồn tại.")
+                return self.send(record["foreground_blob"], typ="image/png")
             match = re.fullmatch(
                 "/query/(q_[0-9a-f]{16})/(query.png|mask.png|trace.json)", path
             )

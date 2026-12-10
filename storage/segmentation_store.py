@@ -23,6 +23,12 @@ def ensure_schema():
     for file, migration in (
         ("004_processed_images.sql", "processed_images_20261210"),
         ("005_image_comparison.sql", "image_comparison_20261210"),
+        ("006_feature_preprocessing_link.sql", "feature_preprocessing_link_20261211"),
+        ("007_preprocessing_ids.sql", "preprocessing_ids_20261211"),
+        ("008_asset_preprocessing_link.sql", "asset_preprocessing_link_20261211"),
+        ("009_simplify_image_preprocessing.sql", "simplify_image_preprocessing_20261211"),
+        ("010_remove_preprocessing_metadata.sql", "remove_preprocessing_metadata_20261211"),
+        ("011_remove_preprocessing_mask.sql", "remove_preprocessing_mask_20261211"),
     ):
         apply_migration(file, migration)
 
@@ -33,6 +39,7 @@ def apply_migration(filename, migration):
     from storage.database import digest, dumps
 
     path = BASE / "sql" / filename
+    links_preprocessing = filename == "006_feature_preprocessing_link.sql"
     raw = path.read_bytes()
     signature = digest(raw)
     with connect(read_settings(ADMIN_SETTINGS)) as c:
@@ -49,19 +56,67 @@ def apply_migration(filename, migration):
             for line in raw.decode("utf-8").splitlines()
             if not line.lstrip().startswith("--")
         )
-        for statement in sql.split(";"):
-            if statement.strip():
+        statements = [s.strip() for s in sql.split(";") if s.strip()]
+        if links_preprocessing and c.execute(
+            "SELECT 1 FROM information_schema.REFERENTIAL_CONSTRAINTS "
+            "WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='feature_vector' "
+            "AND CONSTRAINT_NAME='fk_feature_preprocessing'"
+        ).fetchone():
+            # ALTER TABLE commits separately from the backfill and migration record.
+            statements = statements[1:]
+        if filename == "011_remove_preprocessing_mask.sql" and not c.execute(
+            "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() "
+            "AND TABLE_NAME='image_segmentation_comparison' AND COLUMN_NAME='alpha_mask'"
+        ).fetchone():
+            # Preserve the existing two-column image display, including PNG links.
+            statements = statements[1:]
+        if filename in (
+            "007_preprocessing_ids.sql",
+            "008_asset_preprocessing_link.sql",
+            "009_simplify_image_preprocessing.sql",
+            "010_remove_preprocessing_metadata.sql",
+            "011_remove_preprocessing_mask.sql",
+        ):
+            migrate_preprocessing_schema(c, statements)
+        else:
+            for statement in statements:
                 c.execute(statement)
+        table = {
+            "006_feature_preprocessing_link.sql": "feature_vector",
+            "008_asset_preprocessing_link.sql": "image_asset",
+        }.get(filename, "image_preprocessing")
         c.execute(
             "INSERT INTO storage_migration VALUES(%s,%s,%s,%s,%s)",
             (
                 migration,
                 signature,
                 "Ma_nguon/sql/" + filename,
-                dumps({"table": "image_preprocessing"}),
+                dumps({"table": table}),
                 sql_time(),
             ),
         )
+
+
+def migrate_preprocessing_schema(session, statements):
+    # Mỗi ALTER tự commit. Kiểm tra lược đồ để có thể tiếp tục sau khi gián đoạn.
+    for statement in statements:
+        if statement.startswith("ALTER TABLE"):
+            table = statement.split()[2]
+            columns = {row["Field"] for row in session.execute(f"SHOW COLUMNS FROM {table}")}
+            if "ADD COLUMN preprocessing_id" in statement and "preprocessing_id" in columns:
+                continue
+            if "DROP COLUMN pipeline_id" in statement and "pipeline_id" not in columns:
+                continue
+            if "DROP COLUMN source_sha256" in statement and "source_sha256" not in columns:
+                continue
+            if (
+                "DROP COLUMN encoder_versions_json" in statement
+                and "encoder_versions_json" not in columns
+            ):
+                continue
+            if "DROP COLUMN mask_blob" in statement and "mask_blob" not in columns:
+                continue
+        session.execute(statement)
 
 
 def validate_prepared(item, source, config, versions):
@@ -118,24 +173,17 @@ def validate_prepared(item, source, config, versions):
 
 def load_prepared(config, records, versions):
     """Nhập lại lấy ảnh/vectơ đã kiểm từ CSDL; không chạy lại mặt nạ đã sửa."""
-    from storage.database import connect, digest, dumps, decode_vector
+    from storage.database import connect, decode_vector
 
     with connect() as c:
-        pipeline = c.execute(
-            "SELECT pipeline_id FROM pipeline_version WHERE config_sha256=%s ORDER BY created_at DESC LIMIT 1",
-            (digest(dumps(config).encode()),),
-        ).fetchone()
-        if not pipeline:
-            raise ValueError(
-                "Chưa có ảnh tách nền đã kiểm; chạy bước kiểm ảnh trước khi nhập phiên này."
-            )
-        pid = pipeline["pipeline_id"]
-        rows = c.execute(
-            "SELECT * FROM image_preprocessing WHERE pipeline_id=%s", (pid,)
-        ).fetchall()
+        columns = c.execute("SHOW COLUMNS FROM image_preprocessing LIKE 'qa_json'")
+        if columns.fetchone() is None:
+            raise ValueError("Cần cung cấp dữ liệu ảnh tách nền đã duyệt để nhập phiên mới.")
+        rows = c.execute("SELECT * FROM image_preprocessing").fetchall()
         vectors = {}
         for row in c.execute(
-            "SELECT * FROM feature_vector WHERE pipeline_id=%s", (pid,)
+            "SELECT f.* FROM feature_vector f JOIN image_preprocessing p "
+            "ON p.preprocessing_id=f.preprocessing_id AND p.image_id=f.image_id"
         ):
             vectors.setdefault(row["image_id"], {})[row["kind"]] = decode_vector(row)
     known = {r["image_id"]: r for r in records}
@@ -157,48 +205,21 @@ def load_prepared(config, records, versions):
     return result
 
 
-def save_prepared(session, pipeline_id, prepared):
-    from storage.database import dumps
-    from storage.mysql_store import sql_time
-
+def save_prepared(session, prepared):
     columns = (
         "image_id",
-        "pipeline_id",
-        "source_sha256",
         "foreground_blob",
-        "mask_blob",
-        "foreground_sha256",
-        "mask_sha256",
         "width",
         "height",
-        "method",
-        "review_status",
-        "qa_json",
-        "extractor_signature",
-        "encoder_config_sha256",
-        "encoder_versions_json",
-        "created_at",
     )
     values = []
     for iid, row in prepared.items():
         values.append(
             (
                 iid,
-                pipeline_id,
-                row["source_sha256"],
                 row["foreground_blob"],
-                row["mask_blob"],
-                row["foreground_sha256"],
-                row["mask_sha256"],
                 row["width"],
                 row["height"],
-                row["method"],
-                row["review_status"],
-                dumps(row["qa"]),
-                row["extractor_signature"],
-                row["encoder_config_sha256"],
-                dumps(row["encoder_versions"]),
-                sql_time(),
             )
         )
     session.executemany(

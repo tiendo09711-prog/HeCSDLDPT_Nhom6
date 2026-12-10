@@ -2,22 +2,15 @@
 CREATE TABLE IF NOT EXISTS flower_label (
   label_id INT NOT NULL AUTO_INCREMENT,
   folder_name VARCHAR(255) COLLATE utf8mb4_bin NOT NULL,
-  scientific_name VARCHAR(255) DEFAULT NULL,
-  taxonomy_status VARCHAR(64) NOT NULL DEFAULT 'unverified',
   PRIMARY KEY (label_id), UNIQUE KEY uq_label_folder (folder_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS image_asset (
   image_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   label_id INT NOT NULL,
-  relative_path VARCHAR(512) COLLATE utf8mb4_bin NOT NULL,
-  sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   width INT NOT NULL, height INT NOT NULL, format VARCHAR(16) NOT NULL,
-  qa_status VARCHAR(128) NOT NULL, source_status VARCHAR(128) NOT NULL,
-  duplicate_group_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   image_blob LONGBLOB NOT NULL,
-  PRIMARY KEY (image_id), UNIQUE KEY uq_image_path (relative_path),
-  UNIQUE KEY uq_image_sha (sha256), KEY ix_image_group (duplicate_group_id),
+  PRIMARY KEY (image_id),
   CONSTRAINT fk_image_label FOREIGN KEY (label_id) REFERENCES flower_label(label_id),
   CONSTRAINT ck_image_size CHECK (width>0 AND height>0 AND OCTET_LENGTH(image_blob)>0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -53,23 +46,16 @@ CREATE TABLE IF NOT EXISTS feature_vector (
   image_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   pipeline_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   kind VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  region_id VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
-  dimension INT NOT NULL, dtype VARCHAR(8) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  values_blob BLOB NOT NULL,
-  vector_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  status VARCHAR(16) NOT NULL, extracted_at DATETIME(6) NOT NULL,
+  dimension INT NOT NULL,
+  `values` LONGTEXT NOT NULL,
   PRIMARY KEY (image_id,pipeline_id,kind), KEY ix_feature_pipeline (pipeline_id,kind),
   CONSTRAINT fk_feature_image FOREIGN KEY (image_id) REFERENCES image_asset(image_id),
   CONSTRAINT fk_feature_pipeline FOREIGN KEY (pipeline_id) REFERENCES pipeline_version(pipeline_id),
-  CONSTRAINT fk_feature_region FOREIGN KEY (region_id,image_id,pipeline_id) REFERENCES image_region(region_id,image_id,pipeline_id),
-  CONSTRAINT ck_feature_format CHECK (dtype='<f4' AND status='valid' AND OCTET_LENGTH(values_blob)=4*dimension),
+  CONSTRAINT ck_feature_format CHECK (
+    JSON_VALID(`values`) AND JSON_TYPE(`values`)='ARRAY' AND JSON_LENGTH(`values`)=dimension),
   CONSTRAINT ck_feature_dimension CHECK (
-    (kind IN ('color_global','color_region') AND dimension=256) OR
-    (kind='texture_region' AND dimension=10) OR
-    (kind IN ('shape_raw','shape_scaled') AND dimension=13) OR
-    (kind IN ('course_color','course_grid') AND dimension=256) OR
-    (kind='course_axes' AND dimension=2)),
-  CONSTRAINT ck_feature_region CHECK ((kind='color_global' AND region_id IS NULL) OR (kind<>'color_global' AND region_id IS NOT NULL))
+    (kind IN ('dino_full','dino_center') AND dimension=384) OR
+    (kind IN ('siglip_full','siglip_center') AND dimension=768))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS dataset_snapshot (

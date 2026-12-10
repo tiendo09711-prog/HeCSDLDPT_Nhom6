@@ -481,7 +481,7 @@ def verify_backup(path):
             backup=path.relative_to(ROOT).as_posix(),
             restored_database=fresh,
             row_counts_match_manifest=True,
-            blob_sha256_verified=True,
+            blob_sha256_verified=inspection["blobs_verified"],
             inspection=inspection,
             query_after_restore_top5=[r["image_id"] for r in trace["results"]],
             elapsed_seconds=time.perf_counter() - start_at,

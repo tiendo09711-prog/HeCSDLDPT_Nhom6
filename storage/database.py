@@ -35,7 +35,7 @@ ACTIVE = {'snapshot_id': 's_11560821c69a6616',
                        'processing/transformer.py': '8cca330291b1845ffe01f01f10cb1a694cafb89d6f35c7e0bfb445d328e7862f',
                        'processing/background_removal.py': '48ffaf86235c1073dd13e23295dbc49926bbbad7105865a20226698c90fd72f4',
                        'processing/profiles.py': '3ed9f31965e7157f0a90f38c2987474b2218a7eb4443858e79675e3cab633fc8',
-                       'search/retrieval.py': '4f34a353bafc95fa93613f090880b1e75a02dfb1157059caf9753b7a4ff68c12'}}
+                       'search/retrieval.py': '112ecbc215752ba3337796ee4f17ca7fb7ecdd6009091a0282f78cb29519134f'}}
 
 
 
@@ -107,6 +107,12 @@ def code_hash():
         "storage/segmentation_store.py",
         "sql/004_processed_images.sql",
         "sql/005_image_comparison.sql",
+        "sql/006_feature_preprocessing_link.sql",
+        "sql/007_preprocessing_ids.sql",
+        "sql/008_asset_preprocessing_link.sql",
+        "sql/009_simplify_image_preprocessing.sql",
+        "sql/010_remove_preprocessing_metadata.sql",
+        "sql/011_remove_preprocessing_mask.sql",
     ]
     # Git có thể đổi ký tự xuống dòng khi checkout trên Windows.
     files = [(BASE / name).read_bytes().replace(b"\r\n", b"\n") for name in names]
@@ -139,14 +145,35 @@ def libraries():
     }
 
 
+def encode_vector(vector):
+    # Chín chữ số có nghĩa đủ để đọc lại đúng từng giá trị float32.
+    return json.dumps(
+        [float(format(value, ".9g")) for value in np.asarray(vector, dtype="<f4")],
+        allow_nan=False,
+    )
+
+
 def decode_vector(row):
-    # Kiểm kiểu, số chiều, độ dài, hash và chuẩn L2 trước khi dùng BLOB vectơ.
-    if row["dtype"] != "<f4" or row["dimension"] != VISUAL_DIMENSIONS.get(row["kind"]):
+    dimension = row["dimension"]
+    if dimension != VISUAL_DIMENSIONS.get(row["kind"]):
         raise ValueError("Sai kiểu hoặc số chiều của đặc trưng thị giác.")
-    blob = row["values_blob"]
-    if len(blob) != 4 * row["dimension"] or digest(blob) != row["vector_sha256"]:
-        raise ValueError("BLOB sai độ dài hoặc mã băm.")
-    a = np.frombuffer(blob, dtype="<f4").copy()
+    if row.get("values") is not None:
+        values = json.loads(row["values"])
+        if (
+            not isinstance(values, list)
+            or len(values) != dimension
+            or any(type(value) not in (int, float) for value in values)
+        ):
+            raise ValueError("Vectơ JSON phải là mảng số đúng số chiều.")
+        a = np.asarray(values, dtype="<f4")
+    else:
+        # Các bản sao lưu cũ vẫn có thể đọc từ BLOB float32 little-endian.
+        blob = row["values_blob"]
+        if row.get("dtype", "<f4") != "<f4" or len(blob) != 4 * dimension:
+            raise ValueError("BLOB vectơ sai kiểu hoặc độ dài.")
+        if "vector_sha256" in row and digest(blob) != row["vector_sha256"]:
+            raise ValueError("Mã băm vectơ trong bản sao lưu cũ không khớp.")
+        a = np.frombuffer(blob, dtype="<f4").copy()
     if not np.isfinite(a).all() or not np.isclose(np.linalg.norm(a), 1, atol=1e-5):
         raise ValueError("Vectơ không hữu hạn hoặc chưa chuẩn hóa.")
     return a
@@ -205,17 +232,24 @@ def load_gallery(
             scaler_json=dumps(scaler),
             historical_metadata_verified=False,
         )
+        # Bản sao lưu trước 007 vẫn chứa các phiên vectơ lịch sử.
+        legacy_pipeline = c.execute(
+            "SHOW COLUMNS FROM feature_vector LIKE 'pipeline_id'"
+        ).fetchone()
+        pipeline_filter = " AND f.pipeline_id=%s" if legacy_pipeline else ""
+        pipeline_args = (s["pipeline_id"],) if legacy_pipeline else None
         rows = c.execute(
-            "SELECT i.image_id,i.label_id,i.relative_path,i.sha256,i.width,i.height,i.format,i.qa_status,i.source_status,i.duplicate_group_id,l.folder_name FROM image_asset i JOIN flower_label l USING(label_id) WHERE EXISTS (SELECT 1 FROM feature_vector f WHERE f.image_id=i.image_id AND f.pipeline_id=%s) ORDER BY i.image_id",
-            (s["pipeline_id"],),
+            "SELECT i.image_id,i.label_id,i.width,i.height,i.format,l.folder_name "
+            "FROM image_asset i JOIN flower_label l USING(label_id) "
+            f"WHERE EXISTS (SELECT 1 FROM feature_vector f WHERE f.image_id=i.image_id{pipeline_filter}) "
+            "ORDER BY i.image_id",
+            pipeline_args,
         ).fetchall()
         if len(rows) != s["eligible_count"]:
             raise ValueError("Số ảnh có vectơ gốc không khớp 1041.")
         vectors = {r["image_id"]: {} for r in rows}
-        for row in c.execute(
-            "SELECT f.* FROM feature_vector f WHERE f.pipeline_id=%s",
-            (s["pipeline_id"],),
-        ):
+        vector_filter = " WHERE f.pipeline_id=%s" if legacy_pipeline else ""
+        for row in c.execute(f"SELECT f.* FROM feature_vector f{vector_filter}", pipeline_args):
             if row["image_id"] not in vectors:
                 raise ValueError("Vectơ không có ảnh tương ứng.")
             if row["kind"] in VISUAL_DIMENSIONS:

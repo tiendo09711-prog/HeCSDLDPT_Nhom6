@@ -139,45 +139,68 @@ def audit_storage(session, verify_blobs=False):
     # Kiểm khóa ngoại, liên kết snapshot/pipeline và tùy chọn mã băm BLOB.
     """Check referential invariants as well as engine health; no PRAGMA emulation."""
     identity = server_identity(session)
+    feature_columns = {row["Field"] for row in session.execute("SHOW COLUMNS FROM feature_vector")}
     checks = {
         # Referenced keys are NOT NULL. Materialized key sets also avoid slow
         # repeated BLOB-table joins on MariaDB 10.4.
         "feature_links": "SELECT COUNT(*) AS n FROM feature_vector WHERE image_id NOT IN (SELECT image_id FROM image_asset)",
-        "vector_size": "SELECT COUNT(*) AS n FROM feature_vector WHERE OCTET_LENGTH(values_blob)<>4*dimension",
-        "preprocessing_links": "SELECT COUNT(*) AS n FROM image_preprocessing WHERE image_id NOT IN (SELECT image_id FROM image_asset)",
-        "preprocessing_sources": "SELECT COUNT(*) AS n FROM image_preprocessing p JOIN image_asset i USING(image_id) WHERE p.source_sha256<>i.sha256",
     }
+    if "values_blob" in feature_columns:
+        checks["vector_size"] = (
+            "SELECT COUNT(*) AS n FROM feature_vector WHERE OCTET_LENGTH(values_blob)<>4*dimension"
+        )
+    else:
+        checks["vector_size"] = (
+            "SELECT COUNT(*) AS n FROM feature_vector WHERE CASE WHEN JSON_VALID(`values`) "
+            "THEN JSON_TYPE(`values`)<>'ARRAY' OR JSON_LENGTH(`values`)<>dimension ELSE 1 END"
+        )
     has_processed = (
         session.execute(
             "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='image_preprocessing'"
         ).fetchone()["n"]
         != 0
     )
-    if not has_processed:
-        for name in (
-            "preprocessing_links",
-            "preprocessing_sources",
-        ):
-            checks.pop(name)
+    processed_columns = set()
+    if has_processed:
+        checks["preprocessing_links"] = (
+            "SELECT COUNT(*) AS n FROM image_preprocessing "
+            "WHERE image_id NOT IN (SELECT image_id FROM image_asset)"
+        )
+        if verify_blobs:
+            processed_columns = {
+                row["Field"] for row in session.execute("SHOW COLUMNS FROM image_preprocessing")
+            }
+            if "source_sha256" in processed_columns:
+                checks["preprocessing_sources"] = (
+                    "SELECT COUNT(*) AS n FROM image_preprocessing p JOIN image_asset i USING(image_id) "
+                    "WHERE BINARY p.source_sha256<>BINARY SHA2(i.image_blob,256)"
+                )
     violations = {
         name: session.execute(sql).fetchone()["n"] for name, sql in checks.items()
     }
+    blobs_verified = False
     if verify_blobs:
-        for table, content, digest in [
-            ("image_asset", "image_blob", "sha256"),
-            ("feature_vector", "values_blob", "vector_sha256"),
-            ("image_preprocessing", "foreground_blob", "foreground_sha256"),
-            ("image_preprocessing", "mask_blob", "mask_sha256"),
-        ]:
-            if table == "image_preprocessing" and not has_processed:
-                continue
+        blobs = [
+            ("image_preprocessing", content, checksum)
+            for content, checksum in (
+                ("foreground_blob", "foreground_sha256"),
+                ("mask_blob", "mask_sha256"),
+            )
+            if {content, checksum} <= processed_columns
+        ]
+        if session.execute("SHOW COLUMNS FROM image_asset LIKE 'sha256'").fetchone():
+            blobs.append(("image_asset", "image_blob", "sha256"))
+        if {"values_blob", "vector_sha256"} <= feature_columns:
+            blobs.append(("feature_vector", "values_blob", "vector_sha256"))
+        blobs_verified = bool(blobs) or "preprocessing_sources" in checks
+        for table, content, digest in blobs:
             key = (
                 table + "_" + content + "_sha256"
                 if table == "image_preprocessing"
                 else table + "_sha256"
             )
             violations[key] = session.execute(
-                f"SELECT COUNT(*) AS n FROM `{table}` WHERE SHA2(`{content}`,256)<>`{digest}`"
+                f"SELECT COUNT(*) AS n FROM `{table}` WHERE BINARY SHA2(`{content}`,256)<>BINARY `{digest}`"
             ).fetchone()["n"]
     counts = {
         name: session.execute(f"SELECT COUNT(*) AS n FROM `{name}`").fetchone()["n"]
@@ -192,8 +215,8 @@ def audit_storage(session, verify_blobs=False):
         foreign_keys=identity["foreign_keys"],
         foreign_key_violations=violations,
         counts=counts,
-        blobs_verified=verify_blobs,
+        blobs_verified=blobs_verified,
         feature_counts=session.execute(
-            "SELECT pipeline_id,kind,dimension,COUNT(*) AS count FROM feature_vector GROUP BY pipeline_id,kind,dimension"
+            "SELECT kind,dimension,COUNT(*) AS count FROM feature_vector GROUP BY kind,dimension"
         ).fetchall(),
     )

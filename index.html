@@ -793,7 +793,7 @@
               result.error || "Chưa thực hiện được truy vấn. Hãy thử lại.",
             );
           by("runInfo").textContent =
-            `${count(result.candidate_count)} ảnh được so sánh · Xếp theo độ tương đồng giảm dần${result.query_is_gallery_byte_match ? " · Đã loại ảnh tự khớp/nhóm gần trùng" : ""}`;
+            `${count(result.candidate_count)} ảnh được so sánh · Xếp theo độ tương đồng giảm dần`;
           for (const hit of result.results) {
             const card = document.createElement("article");
             card.className = "hit";

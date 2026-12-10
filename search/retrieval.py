@@ -204,12 +204,10 @@ def search(
     data,
     mode=None,
     gallery=None,
-    exclude_self=True,
-    exclude_group=True,
     persist=True,
     observe=None,
 ):
-    # Trích truy vấn theo cấu hình của kho, loại tự khớp, lấy top 5 và lưu bằng chứng.
+    # Trích truy vấn theo cấu hình của kho, lấy top 5 và lưu bằng chứng.
     from storage.database import (
         digest,
         dumps,
@@ -238,21 +236,10 @@ def search(
             )
             region_e = extract_visual(region_data, g["config"], region_observer)
     te = perf_counter()
-    sha = digest(data)
-    matched = [r for r in g["rows"] if r["sha256"] == sha]
-    groups = {r["duplicate_group_id"] for r in matched}
-    rows = []
-    excluded = []
-    for row in g["rows"]:
-        if (exclude_self and row["sha256"] == sha) or (
-            exclude_group and row["duplicate_group_id"] in groups
-        ):
-            excluded.append(row["image_id"])
-        else:
-            rows.append(row)
+    rows = g["rows"]
     ids = [r["image_id"] for r in rows]
     if len(ids) < 5:
-        raise ValueError("Kho không đủ 5 ứng viên hợp lệ sau loại trừ.")
+        raise ValueError("Kho không đủ 5 ứng viên hợp lệ.")
     dd, ds, D, matches, region_wins = expanded_distances(
         e["vectors"],
         None if region_e is None else region_e["vectors"],
@@ -271,7 +258,6 @@ def search(
                 rank=rank,
                 image_id=ids[j],
                 label=rows[j]["folder_name"],
-                relative_path=rows[j]["relative_path"],
                 d_dino=float(dd[j]),
                 d_siglip=float(ds[j]),
                 view_matches={k: v[j] for k, v in matches.items()},
@@ -296,7 +282,7 @@ def search(
     )
     trace = dict(
         query_id=qid,
-        query_sha256=sha,
+        query_sha256=digest(data),
         snapshot_id=g["snapshot"]["snapshot_id"],
         pipeline_id=g["pipeline"]["pipeline_id"],
         requested_mode="E1",
@@ -312,8 +298,7 @@ def search(
         weights=weights,
         component_names=settings["component_names"],
         candidate_count=len(ids),
-        excluded_ids=excluded,
-        query_is_gallery_byte_match=bool(matched),
+        excluded_ids=[],
         query_metadata=e["metadata"],
         region_qa=e["qa"],
         shape_debug={},

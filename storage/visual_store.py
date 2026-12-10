@@ -67,6 +67,12 @@ def upgrade_schema():
             or identity["database_name"] != "hecsdl_flowers"
         ):
             raise ValueError("Sai CSDL đích.")
+        # Migration 003 áp dụng cho lược đồ cũ còn lưu đặc trưng theo vùng.
+        if (
+            c.execute("SHOW COLUMNS FROM feature_vector LIKE 'region_id'").fetchone()
+            is None
+        ):
+            return dict(reused=True, migration_id=mid)
         done = c.execute(
             "SELECT source_sha256 FROM storage_migration WHERE migration_id=%s", (mid,)
         ).fetchone()
@@ -132,8 +138,8 @@ def reusable_descriptors(config, records, versions):
         if source != proof["source_pipeline"]:
             raise ValueError("Không tìm được phiên nguồn đã kiểm.")
         found = c.execute(
-            "SELECT f.*,i.sha256 AS image_sha256 FROM feature_vector f JOIN snapshot_member sm USING(image_id) JOIN image_asset i USING(image_id) WHERE sm.snapshot_id=%s AND f.pipeline_id=%s",
-            (sid, source["pipeline_id"]),
+            "SELECT f.*,SHA2(i.image_blob,256) AS image_sha256 FROM feature_vector f JOIN snapshot_member sm USING(image_id) JOIN image_asset i USING(image_id) WHERE sm.snapshot_id=%s",
+            (sid,),
         ).fetchall()
     known = {r["image_id"]: r for r in records}
     result = {}
@@ -149,9 +155,10 @@ def reusable_descriptors(config, records, versions):
             or row["image_sha256"] != record["sha256"]
         ):
             raise ValueError("Ảnh nguồn của vectơ đã đổi.")
-        if p["vectors"].get(row["kind"]) != row["vector_sha256"]:
+        vector = decode_vector(row)
+        if p["vectors"].get(row["kind"]) != digest(vector.tobytes()):
             raise ValueError("Vectơ nguồn khác bằng chứng đã kiểm.")
-        result.setdefault(iid, {})[row["kind"]] = decode_vector(row)
+        result.setdefault(iid, {})[row["kind"]] = vector
     if any(set(v) != set(VISUAL_DIMENSIONS) for v in result.values()):
         raise ValueError("Thiếu vectơ nguồn.")
     return result
@@ -169,6 +176,7 @@ def ingest_visual(profile="original", progress=None, prepared=None):
         libraries,
         dumps,
         digest,
+        encode_vector,
         rel,
         load_gallery,
     )
@@ -202,15 +210,13 @@ def ingest_visual(profile="original", progress=None, prepared=None):
         assets = {
             r["image_id"]: r
             for r in c.execute(
-                "SELECT i.image_id,i.sha256,i.relative_path,SHA2(i.image_blob,256) AS blob_sha256,l.folder_name FROM image_asset i JOIN flower_label l USING(label_id)"
+                "SELECT i.image_id,SHA2(i.image_blob,256) AS blob_sha256,l.folder_name FROM image_asset i JOIN flower_label l USING(label_id)"
             ).fetchall()
         }
     for r in records:
         old = assets.get(r["image_id"])
         if old and (
-            old["sha256"] != r["sha256"]
-            or old["blob_sha256"] != r["sha256"]
-            or old["relative_path"] != r["path"]
+            old["blob_sha256"] != r["sha256"]
             or old["folder_name"] != r["label"]
         ):
             raise ValueError(
@@ -292,7 +298,7 @@ def ingest_visual(profile="original", progress=None, prepared=None):
                 sql_time(),
             ),
         )
-        for r, vs in batches:
+        for r, _ in batches:
             if r["image_id"] not in assets:
                 label = c.execute(
                     "SELECT label_id FROM flower_label WHERE folder_name=%s",
@@ -308,36 +314,38 @@ def ingest_visual(profile="original", progress=None, prepared=None):
                         (r["label"],),
                     ).fetchone()
                 c.execute(
-                    "INSERT INTO image_asset VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    "INSERT INTO image_asset "
+                    "(image_id,label_id,width,height,format,image_blob) "
+                    "VALUES (%s,%s,%s,%s,%s,%s)",
                     (
                         r["image_id"],
                         label["label_id"],
-                        r["path"],
-                        r["sha256"],
                         r["width"],
                         r["height"],
                         r["format"],
-                        r["qa_status"],
-                        r["source_status"],
-                        r["duplicate_group_id"],
                         blobs[r["image_id"]],
                     ),
                 )
+        if reviewed:
+            from storage.segmentation_store import save_prepared
+
+            save_prepared(c, prepared)
+        preprocessing_ids = {
+            row["image_id"]: row["preprocessing_id"]
+            for row in c.execute("SELECT image_id,preprocessing_id FROM image_preprocessing")
+        }
+        for r, vs in batches:
             for kind, value in vs.items():
-                blob = np.asarray(value, dtype="<f4").tobytes()
                 c.execute(
-                    "INSERT INTO feature_vector VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    "INSERT INTO feature_vector "
+                    "(image_id,preprocessing_id,kind,dimension,`values`) "
+                    "VALUES (%s,%s,%s,%s,%s)",
                     (
                         r["image_id"],
-                        pid,
+                        preprocessing_ids.get(r["image_id"]),
                         kind,
-                        None,
                         len(value),
-                        "<f4",
-                        blob,
-                        digest(blob),
-                        "valid",
-                        sql_time(),
+                        encode_vector(value),
                     ),
                 )
         c.execute(
@@ -356,10 +364,6 @@ def ingest_visual(profile="original", progress=None, prepared=None):
             "INSERT INTO snapshot_member VALUES(%s,%s)",
             [(sid, r["image_id"]) for r in records],
         )
-        if reviewed:
-            from storage.segmentation_store import save_prepared
-
-            save_prepared(c, pid, prepared)
         if audit_storage(c)["integrity"] != "ok":
             raise ValueError("Kiểm toàn vẹn sau nhập kho không đạt.")
     load_gallery(sid, profile=profile)
